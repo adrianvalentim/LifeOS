@@ -32,6 +32,7 @@ const PROVIDERS = {
     signIn: (agent) => (agent.connection === 'error'
       ? agent.error || 'Claude Code is not installed. Install it or set CLAUDE_EXECUTABLE, then press Retry.'
       : 'Claude Code is not signed in. Connect your Claude account: LifeOS opens your browser to sign in; no password or API key passes through it.'),
+    signOut: true,          // the account name opens a menu with Sign out (`claude auth logout`)
   },
 };
 
@@ -101,7 +102,9 @@ function renderAgent(agent) {
     <div class="agent-bar">
       <div class="segmented tiny agent-switch" role="radiogroup" aria-label="Agent">${Object.entries(PROVIDERS).map(([id, item]) => html`<button type="button" role="radio" class="${agent.provider === id ? 'is-active' : ''}" aria-checked="${String(agent.provider === id)}" data-action="agent-switch" data-provider="${id}">${item.name}${agents[id].pendingRequests.length ? html`<i class="pip"></i>` : ''}</button>`)}</div>
       <span class="${cx('status-dot', ok ? 'is-live' : ['connecting', 'idle'].includes(agent.connection) ? 'is-wait' : 'is-off')}" title="${status}"></span>
-      <span class="agent-account" title="${status}">${status}</span>
+      ${spec.signOut && ok
+        ? html`<button type="button" class="agent-account is-menu" data-action="agent-account" aria-haspopup="menu" title="${status}">${status}</button>`
+        : html`<span class="agent-account" title="${status}">${status}</span>`}
       <span class="grow"></span>
       <button type="button" class="icon-button tiny" data-action="agent-threads" ${!ok || agent.opening ? 'disabled' : ''} aria-haspopup="menu" aria-label="Conversations" title="Conversations">${icon('list', { size: 14 })}</button>
       <button type="button" class="icon-button tiny" data-action="agent-new" ${!ok || agent.opening ? 'disabled' : ''} aria-label="New conversation" title="New conversation">${icon('plus', { size: 14 })}</button>
@@ -378,6 +381,32 @@ async function loginAction(agent, action) {
   render();
 }
 
+// Sign out signs out the CLI's stored login (Terminal's `claude` too) and ends
+// running conversations; they stay listed for whichever account signs in next.
+async function signOut(agent) {
+  const { confirmDialog } = await import('./ui/dialog.js');
+  const ok = await confirmDialog({
+    title: 'Sign out of Claude Code?',
+    body: 'This signs out the claude command on this Mac, in Terminal too, and stops any running conversation. Your conversations are kept, and the Claude desktop app stays signed in.',
+    confirmLabel: 'Sign out',
+  });
+  if (!ok) return;
+  try {
+    await postJson(api(agent, 'logout'), {});
+  } catch (error) {
+    agent.error = error.message;
+    return render();
+  }
+  forgetSession(agent);
+  await bootstrapAgent(agent.provider, { refresh: true });
+}
+
+function forgetSession(agent) {
+  agent.activeThread = null;
+  agent.runningTurns = {};
+  agent.pendingRequests = [];
+}
+
 async function refreshThreads(agent) {
   try {
     const body = await request(api(agent, 'bootstrap'));
@@ -529,7 +558,8 @@ export function handleAgentEvent(provider, event) {
     if (event.status === 'waiting') agent.login = { status: 'waiting', url: event.url || agent.login?.url || null };
     else if (event.status === 'failed') agent.login = { status: 'failed', error: event.error };
     else agent.login = null;
-    if (event.status === 'signedIn') void bootstrapAgent(provider, { refresh: true });
+    if (event.status === 'signedOut') forgetSession(agent);
+    if (event.status === 'signedIn' || event.status === 'signedOut') void bootstrapAgent(provider, { refresh: true });
     render();
     return;
   }
@@ -662,6 +692,18 @@ export const railActions = {
   'agent-login-start': () => startLogin(current()),
   'agent-login-open': () => loginAction(current(), 'open'),
   'agent-login-cancel': () => loginAction(current(), 'cancel'),
+  'agent-account': async (el) => {
+    const agent = current();
+    const { openMenu } = await import('./ui/menu.js');
+    const plan = agent.account?.subscriptionType;
+    openMenu({
+      anchor: el, width: 270, title: 'Claude Code account',
+      items: [
+        { type: 'note', label: [agent.account?.email, plan && `Claude ${plan[0].toUpperCase()}${plan.slice(1)}`].filter(Boolean).join(' · ') || 'Signed in' },
+        { label: 'Sign out…', icon: 'user', description: 'Also signs out claude in Terminal', run: () => signOut(agent) },
+      ],
+    });
+  },
   'agent-new': () => newThread(current()),
   'agent-threads': async (el) => {
     const agent = current();

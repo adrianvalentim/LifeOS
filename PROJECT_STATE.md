@@ -1351,6 +1351,17 @@ Claude session's variables (`CLAUDECODE`, `CLAUDE_CODE_*` except the temp dir).
   token or API key. The Claude Code tab of the Claude desktop app is a separate
   sign-in that LifeOS must not borrow: the `claude` CLI the rail drives needs
   its own.
+- Signed in, the account name in the rail's agent bar opens a menu with the
+  email and plan and **Sign out…**, which asks first (it also signs out
+  `claude` in Terminal, which shares the login; the desktop app keeps its own).
+  `POST /api/claude/logout` ends live Claude processes (each keeps the account
+  it started with), runs `claude auth logout`, confirms with `auth status` and
+  emits a `login` `signedOut` event; the rail drops the open conversation and
+  shows the sign-in panel. Conversations stay listed for the next account. A
+  refused sign-in in the browser (for example an account without Pro or Max)
+  comes from the account the browser is logged into at claude.ai, not from
+  LifeOS; switching accounts there, or `claude auth login` in Terminal with the
+  link opened in another browser, fixes it.
 - `--permission-mode manual` overrides a personal default such as
   bypassPermissions: only the journaled LifeOS MCP tools run unprompted; shell,
   file edits and web requests arrive as `can_use_tool` control requests and are

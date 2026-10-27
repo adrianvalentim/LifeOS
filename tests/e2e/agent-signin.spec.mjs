@@ -53,3 +53,46 @@ test('a signed-out Claude can be connected from the rail, with a Terminal fallba
   await expect(rail.getByRole('button', { name: 'Connect Claude' })).toBeVisible();
   expect(calls.map((call) => call.action)).toEqual(['start', 'start', 'open', 'cancel']);
 });
+
+test('the Claude account name offers Sign out, which asks first and then shows the sign-in panel', async ({ app, page }) => {
+  let signedIn = true;
+  const calls = [];
+  const json = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  await page.route('**/api/claude/bootstrap**', (route) => json(route, {
+    connection: { status: 'connected', executable: '/fake/claude' },
+    account: signedIn ? { loggedIn: true, authMethod: 'claude.ai', email: 'person@example.com', subscriptionType: 'max' } : { loggedIn: false, authMethod: 'none' },
+    threads: [],
+    pendingRequests: [],
+    login: null,
+  }));
+  await page.route('**/api/claude/logout', (route) => {
+    calls.push('logout');
+    signedIn = false;
+    return json(route, { account: { loggedIn: false, authMethod: 'none' } });
+  });
+  await app.goto('/projects');
+  const rail = page.getByRole('complementary', { name: 'Agent rail' });
+  await rail.getByRole('radio', { name: 'Claude' }).click();
+
+  const account = rail.getByRole('button', { name: 'person@example.com' });
+  await account.click();
+  const menu = page.getByRole('menu');
+  await expect(menu).toContainText('person@example.com · Claude Max');
+
+  // Keeping the account changes nothing.
+  await menu.getByRole('menuitem', { name: /Sign out/ }).click();
+  const confirm = () => page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Sign out of Claude Code?' }) });
+  const dialog = confirm();
+  await expect(dialog).toContainText('in Terminal too');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  expect(calls).toEqual([]);
+
+  await account.click();
+  await page.getByRole('menu').getByRole('menuitem', { name: /Sign out/ }).click();
+  await confirm().getByRole('button', { name: 'Sign out' }).click();
+  await expect(rail).toContainText('Claude needs your sign-in');
+  await expect(rail.getByRole('button', { name: 'Connect Claude' })).toBeVisible();
+  await expect(rail.getByRole('button', { name: 'person@example.com' })).toHaveCount(0);
+  expect(calls).toEqual(['logout']);
+});

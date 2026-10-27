@@ -78,6 +78,12 @@ if (args[0] === 'auth' && args[1] === 'login') {
   }, 20);
   return;
 }
+if (args[0] === 'auth' && args[1] === 'logout') {
+  if (process.env.FAKE_CLAUDE_LOGOUT_FAILS) { process.stderr.write('Keychain is locked.\\n'); process.exit(1); }
+  fs.rmSync(marker, { force: true });
+  process.stdout.write('Successfully logged out from your Anthropic account.\\n');
+  process.exit(0);
+}
 process.exit(2);
 `;
 
@@ -240,6 +246,33 @@ test('Claude sign-in surfaces the CLI’s reason when the browser sign-in fails'
   const failed = await waitFor(events, (event) => event.type === 'login' && event.status === 'failed');
   assert.equal(failed.error, 'Sign-in was denied.');
   assert.equal(agent.loginState(), null);
+});
+
+test('Claude sign-out ends live conversations, signs the CLI out and says so', async (t) => {
+  const { dir, agent, events } = await setupSignIn();
+  t.after(async () => { await agent.stop(); await rm(dir, { recursive: true, force: true }); });
+  await writeFile(agent.env.FAKE_CLAUDE_SIGNED_IN, 'yes');
+  assert.equal((await agent.account()).loggedIn, true);
+  let ended = false;
+  agent.sessions.set('thread-1', { threadId: 'thread-1', idleTimer: 0, child: { stdin: { end: () => { ended = true; } }, exitCode: 0, kill: () => undefined } });
+
+  const account = await agent.logout();
+  assert.equal(account.loggedIn, false);
+  assert.ok(ended, 'a live conversation is ended, since its process keeps the old account');
+  assert.equal(agent.sessions.size, 0);
+  assert.ok(events.some((event) => event.type === 'login' && event.status === 'signedOut'));
+  assert.equal((await agent.account()).loggedIn, false);
+});
+
+test('Claude sign-out reports the CLI’s reason when it cannot sign out', async (t) => {
+  const { dir, agent, events } = await setupSignIn();
+  t.after(async () => { await agent.stop(); await rm(dir, { recursive: true, force: true }); });
+  await writeFile(agent.env.FAKE_CLAUDE_SIGNED_IN, 'yes');
+  agent.env.FAKE_CLAUDE_LOGOUT_FAILS = '1';
+
+  await assert.rejects(agent.logout(), /could not sign out: Keychain is locked\./);
+  assert.ok(!events.some((event) => event.status === 'signedOut'));
+  assert.equal((await agent.account({ refresh: true })).loggedIn, true);
 });
 
 test('Claude sign-in can be cancelled and is only started once at a time', async (t) => {

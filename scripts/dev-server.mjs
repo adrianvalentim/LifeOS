@@ -198,6 +198,9 @@ const server = createServer(async (req, res) => {
       claudeCodeAgent.cancelLogin();
       return sendJson(res, { ok: true });
     }
+    if (url.pathname === '/api/claude/logout' && req.method === 'POST') {
+      return sendJson(res, { account: await claudeCodeAgent.logout() });
+    }
     if (url.pathname === '/api/claude/thread/start' && req.method === 'POST') {
       return sendJson(res, { thread: await claudeCodeAgent.startThread() });
     }

@@ -171,6 +171,25 @@ export class ClaudeCodeAgent {
     return this.login ? { status: 'waiting', url: this.login.url } : null;
   }
 
+  // `claude auth logout` removes the CLI's own stored login, which `claude` in
+  // Terminal shares; the Claude desktop app keeps its own. Live conversations
+  // end first: each process keeps the account it started with.
+  async logout() {
+    const executable = this.resolveExecutable();
+    this.cancelLogin();
+    for (const session of this.sessions.values()) this.endSession(session);
+    this.sessions.clear();
+    try {
+      await execFileAsync(executable, ['auth', 'logout'], { env: this.env, timeout: 15_000 });
+    } catch (error) {
+      throw new Error(`Claude Code could not sign out: ${String(error.stderr || error.stdout || error.message).trim()}`);
+    }
+    const account = await this.account({ refresh: true });
+    if (account.loggedIn) throw new Error('Claude Code is still signed in. Run “claude auth logout” in Terminal.');
+    this.emit({ type: 'login', status: 'signedOut' });
+    return account;
+  }
+
   // ——— Conversation index (only conversations started from the rail) ———
   async readIndex() {
     try {

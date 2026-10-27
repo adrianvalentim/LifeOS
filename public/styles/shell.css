@@ -209,6 +209,8 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .status-dot.is-wait { background: var(--warn); animation: breathe 1.4s infinite; }
 .status-dot.is-off { background: var(--bad); }
 .agent-account { min-width: 0; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.04em; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-account.is-menu { text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: color 0.12s, text-decoration-color 0.12s; }
+.agent-account.is-menu:hover { color: var(--ink); text-decoration-color: var(--rule-2); }
 .agent-thread-title { padding: 10px 18px; font-family: var(--font-serif); font-style: italic; font-size: 15px; color: var(--ink-2); border-bottom: 1px solid var(--rule); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
 .rail-body { flex: 1; min-height: 0; padding: 18px 18px 20px; }
 
