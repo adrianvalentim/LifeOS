@@ -143,7 +143,7 @@ test('workspace views, layout and pins are journaled and undoable', async (t) =>
   assert.equal(workspace.theme.mode, 'dark');
   assert.deepEqual(workspace.nav.slice(0, 2).map((item) => item.id), ['tasks', 'today']);
   assert.equal(workspace.nav.find((item) => item.id === 'almanac').hidden, true);
-  assert.equal(workspace.nav.length, 7, 'missing sections are appended');
+  assert.equal(workspace.nav.length, 8, 'missing sections are appended');
   await run('history.undo', {});
   workspace = await readWorkspace(storePath);
   assert.equal(workspace.theme.mode, 'system');

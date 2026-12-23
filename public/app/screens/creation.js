@@ -39,7 +39,7 @@ export function render_() {
   const view = store.ui.route.params.get('view') === 'list' ? 'list' : store.ui.route.params.get('view') === 'board' ? 'board' : prefs.view;
   return html`<div class="${cx('screen creation-screen scroll-y', ideas.length && view === 'board' && 'has-board')}">
     <header class="page-head wide">
-      <div class="page-title"><div><h1 class="display-sm">Creation</h1><p>${plural(ideas.length, 'idea')} · ${ideas.filter((idea) => idea.status === 'doing').length} in progress · ${ideas.filter((idea) => idea.status === 'done').length} done</p></div></div>
+      <div class="page-title"><div><h1 class="display-sm">Videos</h1><p>${plural(ideas.length, 'idea')} · ${ideas.filter((idea) => idea.status === 'doing').length} in progress · ${ideas.filter((idea) => idea.status === 'done').length} done</p></div></div>
       <div class="page-tools">
         <label class="filter-field">${icon('search', { size: 14 })}<input type="search" placeholder="Search ideas" value="${store.ui.filter}" data-page-filter aria-label="Search ideas"><kbd>/</kbd></label>
         <button type="button" class="button ghost small" data-action="creation-sort">${icon('sort', { size: 14 })}${SORTS[prefs.sort] || 'Board order'}</button>
@@ -264,7 +264,7 @@ function renderEditor(id) {
   const status = editor.saving ? 'Saving…' : editor.error ? 'Not saved' : editor.dirty ? 'Edited' : 'Saved';
   return html`<div class="screen idea-editor mode-${mode}">
     <header class="editor-bar">
-      <a class="crumb-back" href="/creation">${icon('chevron-left', { size: 14 })}Creation</a>
+      <a class="crumb-back" href="/creation">${icon('chevron-left', { size: 14 })}Videos</a>
       <span class="save-state ${editor.error ? 'is-error' : editor.dirty || editor.saving ? 'is-busy' : ''}" role="status">${status}</span>
       <span class="grow"></span>
       <div class="segmented" role="group" aria-label="Editor mode">
@@ -515,7 +515,7 @@ export async function submitInlineIdea(input) {
 
 export function presence() {
   const idea = store.ui.route.id ? lookup.idea(store.ui.route.id) : null;
-  return idea ? { title: idea.title, selected: { kind: 'idea', id: idea.id, title: idea.title } } : { title: 'Creation' };
+  return idea ? { title: idea.title, selected: { kind: 'idea', id: idea.id, title: idea.title } } : { title: 'Videos' };
 }
 
 if (typeof window !== 'undefined') {

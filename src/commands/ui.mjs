@@ -59,7 +59,7 @@ uiCommand({
 uiCommand({
   name: 'ui.navigate',
   title: 'Go to screen',
-  description: 'Navigate the open LifeOS window. Routes: today, tasks, tasks?list=today|next7|inbox|completed|trash|project:<id>|tag:<tag>|view:<id>, projects, projects?view=board, projects/<projectId>, insights?range=week|month|quarter|year, creation, creation/<ideaId>, reading, reading?view=library, almanac, settings, settings/<section>.',
+  description: 'Navigate the open LifeOS window. Routes: today, tasks, tasks?list=today|next7|inbox|completed|trash|project:<id>|tag:<tag>|view:<id>, projects, projects?view=board, projects/<projectId>, insights?range=week|month|quarter|year, nebula, nebula/<nebulaIdeaId>, creation (Videos), creation/<ideaId>, reading, reading?view=library, almanac, settings, settings/<section>.',
   input: z.object({ to: z.string().trim().min(1).max(300) }),
   run: async (input, ctx) => ctx.ui.send({ type: 'navigate', to: input.to }),
 });
@@ -67,8 +67,8 @@ uiCommand({
 uiCommand({
   name: 'ui.open',
   title: 'Open a record',
-  description: 'Open one record in the LifeOS window so the person sees it: a task (detail sheet), project (project page), book (detail sheet) or idea (editor).',
-  input: z.object({ kind: z.enum(['task', 'project', 'book', 'idea']), id: z.string().min(1).max(200) }),
+  description: 'Open one record in the LifeOS window so the person sees it: a task (detail sheet), project (project page), book (detail sheet) video idea (editor) or nebula idea.',
+  input: z.object({ kind: z.enum(['task', 'project', 'book', 'idea', 'nebula']), id: z.string().min(1).max(200) }),
   run: async (input, ctx) => ctx.ui.send({ type: 'open', kind: input.kind, id: input.id }),
 });
 
@@ -83,8 +83,8 @@ uiCommand({
 uiCommand({
   name: 'ui.capture',
   title: 'Prefill quick capture',
-  description: 'Open the quick-capture box in the LifeOS window prefilled with text, so the person can review and confirm it. kind: task, project, log, idea, book or milestone.',
-  input: z.object({ text: z.string().max(500).optional(), kind: z.enum(['task', 'project', 'log', 'idea', 'book', 'milestone']).optional() }),
+  description: 'Open the quick-capture box in the LifeOS window prefilled with text, so the person can review and confirm it. kind: task, project, log, nebula (an idea), idea (a video idea), book or milestone.',
+  input: z.object({ text: z.string().max(500).optional(), kind: z.enum(['task', 'project', 'log', 'nebula', 'idea', 'book', 'milestone']).optional() }),
   run: async (input, ctx) => ctx.ui.send({ type: 'capture', text: input.text || '', kind: input.kind || 'task' }),
 });
 

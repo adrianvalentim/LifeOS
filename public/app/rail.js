@@ -115,7 +115,7 @@ function renderAgent(agent) {
     ${agent.error && ok ? html`<div class="agent-error" role="alert">${icon('warning', { size: 14 })}<span>${agent.error}</span><button type="button" class="icon-button tiny" data-action="agent-error-dismiss" aria-label="Dismiss">${icon('x', { size: 12 })}</button></div>` : ''}
     <form class="composer" data-agent-form>
       ${context ? html`<div class="composer-context" title="This exact record is sent with your next message">
-        ${icon(context.kind === 'project' ? 'projects' : context.kind === 'book' ? 'reading' : context.kind === 'idea' ? 'creation' : 'tasks', { size: 13 })}
+        ${icon(context.kind === 'project' ? 'projects' : context.kind === 'book' ? 'reading' : context.kind === 'idea' ? 'creation' : context.kind === 'nebula' ? 'nebula' : 'tasks', { size: 13 })}
         <span><b>${context.label}</b><small>${context.typeLabel}${context.meta ? ` · ${context.meta}` : ''}</small></span>
         <button type="button" class="icon-button tiny" data-action="agent-context-remove" aria-label="Remove ${context.label} from context">${icon('x', { size: 12 })}</button>
       </div>` : ''}
@@ -274,7 +274,7 @@ const SOURCE = {
   codex: { label: 'Codex', icon: 'sparkle' },
 };
 
-const TARGET_ICONS = { task: 'tasks', project: 'projects', book: 'reading', idea: 'creation', entry: 'clock', milestone: 'star' };
+const TARGET_ICONS = { task: 'tasks', project: 'projects', book: 'reading', idea: 'creation', nebula: 'nebula', entry: 'clock', milestone: 'star' };
 
 function renderActivity() {
   if (!activity.loaded) queueMicrotask(loadActivity);

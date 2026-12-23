@@ -3,7 +3,7 @@
 // Old ?tab= links from the previous interface still resolve.
 import { render, store } from './store.js';
 
-export const SECTIONS = ['today', 'tasks', 'projects', 'creation', 'reading', 'insights', 'almanac', 'settings'];
+export const SECTIONS = ['today', 'tasks', 'projects', 'nebula', 'creation', 'reading', 'insights', 'almanac', 'settings'];
 const listeners = new Set();
 
 export function parseLocation(loc = location) {

@@ -20,6 +20,7 @@ const COLLECTIONS = {
   tasks: { get: (s) => s.tasks?.items, set: (s, v) => { s.tasks.items = v; } },
   books: { get: (s) => s.reading?.books, set: (s, v) => { s.reading.books = v; } },
   ideas: { get: (s) => s.creation?.ideas, set: (s, v) => { s.creation.ideas = v; } },
+  nebula: { get: (s) => s.nebula?.ideas, set: (s, v) => { s.nebula = { ideas: v }; } },
   entries: { get: (s) => s.timeEntries, set: (s, v) => { s.timeEntries = v; } },
   milestones: { get: (s) => s.milestones, set: (s, v) => { s.milestones = v; } },
 };
@@ -134,7 +135,7 @@ export function revertPatch(store, patch, { now = new Date(), onlineTasks = fals
 
 function labelFor(name, record) {
   const title = record?.title || record?.name || record?.text || record?.description || record?.id;
-  const kind = { projects: 'Project', tasks: 'Task', books: 'Book', ideas: 'Idea', entries: 'Time entry', milestones: 'Milestone' }[name];
+  const kind = { projects: 'Project', tasks: 'Task', books: 'Book', ideas: 'Idea', nebula: 'Idea', entries: 'Time entry', milestones: 'Milestone' }[name];
   return `${kind} “${String(title).slice(0, 60)}”`;
 }
 
@@ -154,7 +155,7 @@ export function summarizePatch(patch) {
 export function patchTargets(patch) {
   const targets = [];
   if (!patch) return targets;
-  const kinds = { projects: 'project', tasks: 'task', books: 'book', ideas: 'idea', entries: 'entry', milestones: 'milestone' };
+  const kinds = { projects: 'project', tasks: 'task', books: 'book', ideas: 'idea', nebula: 'nebula', entries: 'entry', milestones: 'milestone' };
   for (const [name, kind] of Object.entries(kinds)) {
     const changes = patch[name];
     if (!changes) continue;

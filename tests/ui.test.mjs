@@ -15,6 +15,7 @@ import { parseCapture } from '../public/app/nlp.js';
 import tasksScreen from '../public/app/screens/tasks.js';
 import projectsScreen from '../public/app/screens/projects.js';
 import readingScreen, { finishedInYear, renderBookSheet } from '../public/app/screens/reading.js';
+import nebulaScreen from '../public/app/screens/nebula.js';
 import creationScreen, { formatSelection } from '../public/app/screens/creation.js';
 import todayScreen from '../public/app/screens/today.js';
 import insightsScreen from '../public/app/screens/insights.js';
@@ -227,6 +228,35 @@ test('Creation renders five workflow lanes, the editor, and Markdown formatting 
   store.prefs.creation.editorMode = 'visual';
   const bold = formatSelection('make this bold', 5, 9, 'bold');
   assert.equal(bold.value, 'make **this** bold');
+});
+
+test('Nebula renders its desk, list, one idea and the agent context', () => {
+  const idea = (id, extra) => ({ id, title: id, note: '', area: null, why: '', moment: '', momentDate: null, firstStep: '', gravity: null, effort: null, state: 'open', launched: null, signals: [], createdAt: NOW, updatedAt: NOW, visitedAt: NOW, ...extra });
+  const next = state((copy) => {
+    copy.nebula = { ideas: [
+      idea('Repair café', { area: 'life', gravity: 80, effort: 20, moment: 'A room frees up', signals: [{ id: 's1', kind: 'opportunity', text: 'The library lends its hall', url: 'https://example.com/hall', from: 'Codex', createdAt: NOW, verdict: null, answer: '' }] }),
+      idea('Loose thought'),
+      idea('Old plan', { state: 'resting' }),
+    ] };
+  });
+  store.prefs.nebula = { view: 'sky', area: 'all', edition: 'night' };
+  mount(next, { section: 'nebula' });
+  const sky = render(nebulaScreen);
+  assert.match(sky, /class="dust"[\s\S]*Loose thought/, 'an unplaced idea waits in the dust');
+  assert.match(sky, /The library lends its hall/);
+  assert.match(sky, /An opening from Codex/);
+  assert.match(sky, /One question/);
+  assert.doesNotMatch(sky, /Old plan/);
+  store.prefs.nebula.view = 'list';
+  assert.match(render(nebulaScreen), /Resting[\s\S]*Old plan/);
+  mount(next, { section: 'nebula', id: 'Repair café' });
+  const panel = render(nebulaScreen);
+  assert.match(panel, /data-nebula-field="moment"[^>]*>A room frees up</);
+  assert.match(panel, /Forming, 2 of 4/);
+  assert.match(JSON.stringify(contextFor('nebula', 'Repair café')), /A room frees up/);
+  mount(next, { section: 'nebula', id: 'gone' });
+  assert.match(render(nebulaScreen), /That idea is not here/);
+  store.prefs.nebula.view = 'sky';
 });
 
 test('Today, Insights, Almanac and every Settings page render from derived state', () => {

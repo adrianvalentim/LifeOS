@@ -85,7 +85,10 @@ function entityResults(query) {
     add({ group: 'Books', kind: 'book', id: book.id, label: book.title, sub: `${book.authors.join(', ')} · ${READING_STATUS[book.status]}`, icon: 'reading', run: () => act.openRecord('book', book.id), menu: (anchor) => bookMenu(book.id, anchor) }, book.title, book.authors.join(' '));
   }
   for (const idea of s.creation.ideas) {
-    add({ group: 'Ideas', kind: 'idea', id: idea.id, label: idea.title, sub: `${idea.type === 'long_video' ? 'Long video' : idea.type === 'short' ? 'Short' : idea.type} · ${IDEA_STATUS[idea.status]}`, icon: 'creation', run: () => act.openIdea(idea.id), menu: (anchor) => ideaMenu(idea.id, anchor) }, idea.title);
+    add({ group: 'Videos', kind: 'idea', id: idea.id, label: idea.title, sub: `${idea.type === 'long_video' ? 'Long video' : idea.type === 'short' ? 'Short' : idea.type} · ${IDEA_STATUS[idea.status]}`, icon: 'creation', run: () => act.openIdea(idea.id), menu: (anchor) => ideaMenu(idea.id, anchor) }, idea.title);
+  }
+  for (const idea of s.nebula.ideas) {
+    add({ group: 'Nebula', kind: 'nebula', id: idea.id, label: idea.title, sub: idea.area || idea.phase, icon: 'nebula', boost: idea.state === 'open' ? 0 : -40, run: () => act.openNebula(idea.id) }, idea.title, idea.area);
   }
   for (const view of s.workspace.views) {
     add({ group: 'Views', kind: 'view', id: view.id, label: view.name, sub: 'Saved task view', icon: view.icon || 'list', run: () => navigate(`/tasks?list=view:${encodeURIComponent(view.id)}`) }, view.name);
@@ -99,7 +102,8 @@ function recentResults() {
     if (entry.kind === 'project') { const project = lookup.project(entry.id); if (project) out.push({ group: 'Recent', label: project.name, sub: 'Project', swatch: store.state.domains[project.domain]?.color, run: () => act.openProject(project.id), menu: (anchor) => projectMenu(project.id, anchor) }); }
     if (entry.kind === 'task') { const task = lookup.task(entry.id); if (task && !task.trashedAt) out.push({ group: 'Recent', label: task.title, sub: 'Task', icon: 'tasks', run: () => act.openRecord('task', task.id), menu: (anchor) => taskMenu(task.id, anchor) }); }
     if (entry.kind === 'book') { const book = lookup.book(entry.id); if (book) out.push({ group: 'Recent', label: book.title, sub: 'Book', icon: 'reading', run: () => act.openRecord('book', book.id) }); }
-    if (entry.kind === 'idea') { const idea = lookup.idea(entry.id); if (idea) out.push({ group: 'Recent', label: idea.title, sub: 'Idea', icon: 'creation', run: () => act.openIdea(idea.id) }); }
+    if (entry.kind === 'idea') { const idea = lookup.idea(entry.id); if (idea) out.push({ group: 'Recent', label: idea.title, sub: 'Video idea', icon: 'creation', run: () => act.openIdea(idea.id) }); }
+    if (entry.kind === 'nebula') { const idea = lookup.nebula(entry.id); if (idea) out.push({ group: 'Recent', label: idea.title, sub: 'Nebula', icon: 'nebula', run: () => act.openNebula(idea.id) }); }
   }
   return out;
 }

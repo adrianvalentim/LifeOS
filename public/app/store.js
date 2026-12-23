@@ -14,6 +14,7 @@ const defaults = () => ({
   projects: { view: 'list', focus: 'all', sort: 'health', collapsedGroups: {} },
   reading: { view: 'board', status: 'all', tag: 'all', sort: { key: 'status', dir: 'asc' } },
   creation: { view: 'board', type: 'all', status: 'all', sort: 'manual', split: true },
+  nebula: { view: 'sky', area: 'all', edition: 'night' },
   insights: { range: 'week' },
   recent: [],
 });
@@ -133,5 +134,6 @@ export const lookup = {
   task: (id) => store.state?.tasks.items.find((task) => task.id === id) || null,
   book: (id) => store.state?.reading.books.find((book) => book.id === id) || null,
   idea: (id) => store.state?.creation.ideas.find((idea) => idea.id === id) || null,
+  nebula: (id) => store.state?.nebula.ideas.find((idea) => idea.id === id) || null,
   domain: (id) => store.state?.domains[id] || null,
 };

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, open, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { extractWebLinks } from '../public/web-links.js';
+import { hydrateNebula, validateNebula } from '../public/nebula-model.js';
 import { appendHistory, diffStores, operationContext } from './lifeos-history.mjs';
 import { assertLocalTaskWrite, readTaskAuthority } from './task-authority.mjs';
 import { createOnlineTaskCoordinator, taskRepositoryFor } from './task-online.mjs';
@@ -239,6 +240,9 @@ export function migrateStore(input) {
     }
   }
   if (version < 11 && store.creation === undefined) store.creation = { ideas: [] };
+  // Nebula is additive: a store without it simply has no ideas there yet, so
+  // agents still running the previous code keep working on the same schema.
+  if (store.nebula === undefined) store.nebula = { ideas: [] };
   // Milestones gained stable IDs for editing. Derived from content and position
   // so repeated reads agree until the next supported write persists them.
   if (Array.isArray(store.milestones)) {
@@ -271,6 +275,7 @@ export function validateStore(store) {
     throw new Error('LifeOS data requires tasks.items.');
   }
   validateCreation(store.creation);
+  validateNebula(store.nebula);
 
   const categoryIds = new Set();
   const categoryLabels = new Set();
@@ -841,7 +846,7 @@ export async function createTask(input, storePath = DEFAULT_STORE_PATH) {
 }
 
 // Used only inside a store transaction so project creation and capture are atomic.
-function insertTask(current, input, now) {
+export function insertTask(current, input, now) {
   const title = cleanTaskTitle(input.title);
   const parentTaskId = input.parentTaskId == null || input.parentTaskId === ''
     ? null
@@ -1391,21 +1396,22 @@ function syncCreationTask(current, idea, previous, now) {
   task.updatedAt = timestamp;
 }
 
+export function insertCreationIdea(current, input, id, now) {
+  const next = { ...creationFields(input), id, taskId: null,
+    sortOrder: Math.max(0, ...current.creation.ideas.map((item) => item.sortOrder)) + 1,
+    createdAt: now.toISOString(), updatedAt: now.toISOString() };
+  syncCreationTask(current, next, null, now);
+  current.creation.ideas.push(next);
+  return next;
+}
+
 export async function createCreationIdea(input, storePath = DEFAULT_STORE_PATH) {
   const now = resolveNow(input.now);
   const id = input.id || randomUUID();
   if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error('Invalid idea ID.');
-  const { result: idea, store } = await mutateStore((current) => {
-    const existing = current.creation.ideas.find((item) => item.id === id);
-    if (existing) return existing;
-    const fields = creationFields(input);
-    const next = { ...fields, id, taskId: null,
-      sortOrder: Math.max(0, ...current.creation.ideas.map((item) => item.sortOrder)) + 1,
-      createdAt: now.toISOString(), updatedAt: now.toISOString() };
-    syncCreationTask(current, next, null, now);
-    current.creation.ideas.push(next);
-    return next;
-  }, storePath);
+  const { result: idea, store } = await mutateStore((current) => (
+    current.creation.ideas.find((item) => item.id === id) || insertCreationIdea(current, input, id, now)
+  ), storePath);
   return { idea, state: buildValidatedState(store, { now }) };
 }
 
@@ -1432,25 +1438,27 @@ export async function updateCreationIdea(input, storePath = DEFAULT_STORE_PATH) 
 
 // Removes one idea. Its linked dated-Short task (if any) moves to recoverable
 // Trash with its subtree; the Markdown is kept only in the Undo journal.
+export function removeCreationIdea(current, ideaId, now) {
+  const index = current.creation.ideas.findIndex((item) => item.id === ideaId);
+  if (index < 0) throw new Error('Idea not found.');
+  const [idea] = current.creation.ideas.splice(index, 1);
+  const task = idea.taskId ? current.tasks.items.find((item) => item.id === idea.taskId) : null;
+  let trashedCount = 0;
+  if (task && !task.trashedAt) {
+    const timestamp = now.toISOString();
+    for (const item of [task, ...taskDescendants(current.tasks.items, task.id)]) {
+      if (item.trashedAt) continue;
+      item.trashedAt = timestamp;
+      item.updatedAt = timestamp;
+      trashedCount += 1;
+    }
+  }
+  return { idea, trashedCount };
+}
+
 export async function deleteCreationIdea(input, storePath = DEFAULT_STORE_PATH) {
   const now = resolveNow(input.now);
-  const { result, store } = await mutateStore((current) => {
-    const index = current.creation.ideas.findIndex((item) => item.id === input.ideaId);
-    if (index < 0) throw new Error('Idea not found.');
-    const [idea] = current.creation.ideas.splice(index, 1);
-    const task = idea.taskId ? current.tasks.items.find((item) => item.id === idea.taskId) : null;
-    let trashedCount = 0;
-    if (task && !task.trashedAt) {
-      const timestamp = now.toISOString();
-      for (const item of [task, ...taskDescendants(current.tasks.items, task.id)]) {
-        if (item.trashedAt) continue;
-        item.trashedAt = timestamp;
-        item.updatedAt = timestamp;
-        trashedCount += 1;
-      }
-    }
-    return { idea, trashedCount };
-  }, storePath);
+  const { result, store } = await mutateStore((current) => removeCreationIdea(current, input.ideaId, now), storePath);
   return { ...result, state: buildValidatedState(store, { now }) };
 }
 
@@ -1909,6 +1917,7 @@ function buildValidatedState(copy, options = {}) {
     rhythmHeatmap: rhythmHeatmap(copy, today),
     challenge,
     reading,
+    nebula: hydrateNebula(copy.nebula, today),
     tasks,
     milestones: [...(copy.milestones || [])].sort((a, b) => b.date.localeCompare(a.date)),
     weekByDay: buildWeekByDay(currentWeekEntries, currentWeekBounds.start),

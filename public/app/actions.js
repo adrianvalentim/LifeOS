@@ -37,6 +37,10 @@ export function openIdea(id) {
   rememberRecent({ kind: 'idea', id });
   navigate(`/creation/${encodeURIComponent(id)}`);
 }
+export function openNebula(id) {
+  rememberRecent({ kind: 'nebula', id });
+  navigate(`/nebula/${encodeURIComponent(id)}`);
+}
 export function openRecord(kind, id) {
   if (kind === 'task') {
     const task = lookup.task(id);
@@ -45,6 +49,7 @@ export function openRecord(kind, id) {
   } else if (kind === 'project') openProject(id);
   else if (kind === 'book') { if (store.ui.route.section !== 'reading') navigate('/reading', { keepSheet: true }); openBook(id); }
   else if (kind === 'idea') openIdea(id);
+  else if (kind === 'nebula') openNebula(id);
   else if (kind === 'milestone') navigate('/almanac');
   else if (kind === 'entry') navigate('/insights');
 }
@@ -319,6 +324,13 @@ export async function deleteBook(id) {
   if (!ok) return;
   if (store.ui.sheet?.id === id) store.ui.sheet = null;
   await run('reading.delete', { bookId: id }).catch(() => undefined);
+}
+
+// ——— Nebula —————————————————————————————————————————————————————————
+export async function captureNebula(input, { open = false } = {}) {
+  const result = await run('nebula.capture', { id: uid(), ...input }).catch(() => null);
+  if (result?.idea && open) openNebula(result.idea.id);
+  return result?.idea;
 }
 
 // ——— Creation ———————————————————————————————————————————————————————

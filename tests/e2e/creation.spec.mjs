@@ -5,10 +5,10 @@ const MARKDOWN = '# Saros\n\nEclipses repeat every **18 years**.\n\n- [ ] Find t
 test('a new idea opens in the editor, renders as you type, and saves plain Markdown', async ({ app, page }) => {
   await app.goto('/creation');
 
-  // On Creation, N captures an idea; ⌘↵ adds it and opens the editor.
+  // On Videos, N captures a video idea; ⌘↵ adds it and opens the editor.
   await page.keyboard.press('n');
   const capture = page.getByRole('dialog', { name: 'Quick capture' });
-  await expect(capture.getByRole('tab', { name: 'Idea' })).toHaveAttribute('aria-selected', 'true');
+  await expect(capture.getByRole('tab', { name: 'Video' })).toHaveAttribute('aria-selected', 'true');
   await capture.getByRole('textbox').fill('Why eclipses repeat');
   await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page).toHaveURL(/\/creation\/[^/]+$/);

@@ -22,7 +22,7 @@ const PAGES = [
   { id: 'shortcuts', label: 'Keyboard', icon: 'keyboard' },
 ];
 
-const SECTION_LABELS = { today: 'Today', tasks: 'Tasks', projects: 'Projects', creation: 'Creation', reading: 'Reading', insights: 'Insights', almanac: 'Almanac' };
+const SECTION_LABELS = { today: 'Today', tasks: 'Tasks', projects: 'Projects', nebula: 'Nebula', creation: 'Videos', reading: 'Reading', insights: 'Insights', almanac: 'Almanac' };
 const ACCENTS = [null, '#c2502a', '#a23c6b', '#5e4a9c', '#3a6b85', '#2f7a68', '#5e7d2c', '#9c7720'];
 const local = { commands: null, storage: null, mcp: null, commandFilter: '', loading: false };
 

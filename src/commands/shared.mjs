@@ -92,7 +92,7 @@ export async function resolveTaskId(input, ctx, { field = 'taskId', nameField = 
   throw new CommandError(`Name the task with ${field} or ${nameField}.`);
 }
 
-function requireByTitle(items, query, kind, titleOf) {
+export function requireByTitle(items, query, kind, titleOf) {
   const needle = normalizeText(query);
   const exact = items.filter((item) => item.id === query || normalizeText(titleOf(item)) === needle);
   if (exact.length === 1) return exact[0];

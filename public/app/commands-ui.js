@@ -17,7 +17,7 @@ export const SHORTCUTS = [
   ] },
   { group: 'Go to', items: [
     ['G then H', 'Today'], ['G then T', 'Tasks'], ['G then I', 'Inbox'], ['G then U', 'Upcoming'], ['G then P', 'Projects'],
-    ['G then C', 'Creation'], ['G then R', 'Reading'], ['G then S', 'Insights (stats)'], ['G then A', 'Almanac'],
+    ['G then N', 'Nebula'], ['G then C', 'Videos'], ['G then R', 'Reading'], ['G then S', 'Insights (stats)'], ['G then A', 'Almanac'],
   ] },
   { group: 'Lists', items: [
     ['↑ ↓  or  J K', 'Move focus'], ['↵', 'Open details'], ['Space', 'Complete / reopen'], ['X', 'Select (⇧ to extend)'],
@@ -39,7 +39,8 @@ export function paletteActions() {
       : { label: 'Start focus timer', icon: 'play', shortcut: 'T', suggested: true, keywords: 'session begin focus pomodoro', weight: 30, run: () => openCapture({ kind: 'timer' }) },
     ...(running ? [{ label: 'Discard running timer', icon: 'x', keywords: 'cancel session', run: () => act.discardTimer() }] : []),
     { label: 'New project', icon: 'projects', keywords: 'add create', run: () => openCapture({ kind: 'project' }) },
-    { label: 'New idea', icon: 'creation', keywords: 'creation short video script story', run: () => openCapture({ kind: 'idea' }) },
+    { label: 'New idea', icon: 'nebula', keywords: 'nebula business someday what if', run: () => openCapture({ kind: 'nebula' }) },
+    { label: 'New video idea', icon: 'creation', keywords: 'creation short video script story', run: () => openCapture({ kind: 'idea' }) },
     { label: 'Add a book', icon: 'reading', keywords: 'reading library search open library isbn', run: () => import('./screens/reading.js').then(({ openBookSearch }) => openBookSearch('')) },
     { label: 'Record a milestone', icon: 'star', keywords: 'achievement win almanac', run: () => openCapture({ kind: 'milestone' }) },
     { label: 'Save a task view…', icon: 'list', keywords: 'smart list filter perspective', run: () => import('./screens/tasks.js').then(({ editView }) => editView()) },
@@ -52,7 +53,8 @@ export function paletteActions() {
     go('Trash', '/tasks?list=trash', 'trash', '', 'deleted restore'),
     go('Projects', '/projects', 'projects', 'G P', 'portfolio'),
     go('Project board', '/projects?view=board', 'board', '', 'kanban'),
-    go('Creation', '/creation', 'creation', 'G C', 'ideas videos shorts'),
+    go('Nebula', '/nebula', 'nebula', 'G N', 'ideas someday sky stars'),
+    go('Videos', '/creation', 'creation', 'G C', 'creation ideas videos shorts'),
     go('Reading', '/reading', 'reading', 'G R', 'books'),
     go('Reading library', '/reading?view=library', 'table', '', 'books all'),
     go('Insights', '/insights', 'insights', 'G S', 'analytics stats statistics time hours'),
@@ -91,7 +93,7 @@ export function showShortcuts() {
 }
 
 // Two-key "go to" sequences (G then a letter).
-const GO = { h: '/today', t: '/tasks', i: '/tasks?list=inbox', u: '/tasks?list=next7', p: '/projects', c: '/creation', r: '/reading', s: '/insights', a: '/almanac' };
+const GO = { h: '/today', t: '/tasks', i: '/tasks?list=inbox', u: '/tasks?list=next7', p: '/projects', n: '/nebula', c: '/creation', r: '/reading', s: '/insights', a: '/almanac' };
 let pendingG = 0;
 
 export function handleGlobalKey(event) {
@@ -112,7 +114,7 @@ export function handleGlobalKey(event) {
     return false;
   }
   if (key === 'g') { pendingG = Date.now(); return true; }
-  if (key === 'n') { event.preventDefault(); openCapture({ kind: store.ui.route.section === 'creation' ? 'idea' : store.ui.route.section === 'reading' ? 'book' : store.ui.route.section === 'almanac' ? 'milestone' : 'task' }); return true; }
+  if (key === 'n') { event.preventDefault(); openCapture({ kind: store.ui.route.section === 'creation' ? 'idea' : store.ui.route.section === 'nebula' ? 'nebula' : store.ui.route.section === 'reading' ? 'book' : store.ui.route.section === 'almanac' ? 'milestone' : 'task' }); return true; }
   if (key === 'l') { event.preventDefault(); openCapture({ kind: 'log' }); return true; }
   if (key === 't' && !store.ui.focusId) { event.preventDefault(); if (store.state.activeSession) toast('A timer is already running — stop it from the masthead.', { tone: 'info' }); else openCapture({ kind: 'timer' }); return true; }
   if (key === '?') { event.preventDefault(); showShortcuts(); return true; }

@@ -25,21 +25,23 @@ import today from './screens/today.js';
 import tasks, * as tasksScreen from './screens/tasks.js';
 import projects, * as projectsScreen from './screens/projects.js';
 import creation, * as creationScreen from './screens/creation.js';
+import nebula, * as nebulaScreen from './screens/nebula.js';
 import reading, * as readingScreen from './screens/reading.js';
 import insights, * as insightsScreen from './screens/insights.js';
 import almanac, * as almanacScreen from './screens/almanac.js';
 import settings, * as settingsScreen from './screens/settings.js';
 import * as todayScreen from './screens/today.js';
 
-const SCREENS = { today, tasks, projects, creation, reading, insights, almanac, settings };
-const NAV_LABELS = { today: 'Today', tasks: 'Tasks', projects: 'Projects', creation: 'Creation', reading: 'Reading', insights: 'Insights', almanac: 'Almanac' };
-const NAV_KEYS = { today: 'H', tasks: 'T', projects: 'P', creation: 'C', reading: 'R', insights: 'S', almanac: 'A' };
+const SCREENS = { today, tasks, projects, nebula, creation, reading, insights, almanac, settings };
+const NAV_LABELS = { today: 'Today', tasks: 'Tasks', projects: 'Projects', nebula: 'Nebula', creation: 'Videos', reading: 'Reading', insights: 'Insights', almanac: 'Almanac' };
+const NAV_KEYS = { today: 'H', tasks: 'T', projects: 'P', nebula: 'N', creation: 'C', reading: 'R', insights: 'S', almanac: 'A' };
 const NEW_ITEMS = [
   { kind: 'task', label: 'Task', icon: 'tasks', key: 'N' },
   { kind: 'log', label: 'Log time', icon: 'clock', key: 'L' },
   { kind: 'timer', label: 'Start timer', icon: 'play', key: 'T' },
   { kind: 'project', label: 'Project', icon: 'projects' },
-  { kind: 'idea', label: 'Idea', icon: 'creation' },
+  { kind: 'nebula', label: 'Idea', icon: 'nebula' },
+  { kind: 'idea', label: 'Video idea', icon: 'creation' },
   { kind: 'book', label: 'Book', icon: 'reading' },
   { kind: 'milestone', label: 'Milestone', icon: 'star' },
 ];
@@ -54,6 +56,7 @@ const SHARED_ACTIONS = {
   ...projectsScreen.actions,
   ...todayScreen.actions,
   ...creationScreen.actions,
+  ...nebulaScreen.actions,
   ...almanacScreen.actions,
   ...insightsScreen.actions,
   ...tasksScreen.actions,
@@ -132,6 +135,7 @@ function navCount(id) {
   if (id === 'tasks') return counts.inbox ? { value: counts.inbox, title: 'In Inbox' } : null;
   if (id === 'projects') return state.summary.criticalCount ? { value: state.summary.criticalCount, alert: true, title: 'Need attention' } : null;
   if (id === 'reading') { const n = state.reading.books.filter((book) => book.status === 'reading').length; return n ? { value: n, title: 'Reading now' } : null; }
+  if (id === 'nebula') { const n = state.nebula.summary.waiting; return n ? { value: n, alert: true, title: n === 1 ? 'Signal waiting' : 'Signals waiting' } : null; }
   if (id === 'creation') { const n = state.creation.ideas.filter((idea) => idea.status === 'doing').length; return n ? { value: n, title: 'In progress' } : null; }
   return null;
 }
@@ -399,6 +403,8 @@ root.addEventListener('dblclick', (event) => {
 
 root.addEventListener('pointerdown', (event) => {
   if (event.target.closest('[data-rail-resize]')) { rail.startRailResize(event); return; }
+  const star = event.target.closest('[data-star]');
+  if (star && event.button === 0) { nebulaScreen.startStarDrag(event, star); return; }
   const source = event.target.closest('[data-draggable]');
   if (!source || event.button !== 0) return;
   const kind = source.dataset.draggable;
@@ -414,6 +420,7 @@ root.addEventListener('input', (event) => {
   if (el.matches('[data-page-filter]')) { (store.ui.route.section === 'tasks' ? tasksScreen.onFilterInput : (value) => { store.ui.filter = value; render(); })(el.value); return; }
   if (el.matches('[data-task-field]')) { taskSheet.onTaskFieldInput(el); return; }
   if (el.matches('[data-project-field]')) { projectsScreen.onProjectFieldInput(el); return; }
+  if (nebulaScreen.onNebulaInput(el)) return;
   if (el.matches('[data-idea-field]')) { creationScreen.onIdeaFieldInput(el); return; }
   if (el.matches('[data-quick-input]')) { store.ui.drafts[el.dataset.quickInput] = el.value; render(); return; }
   if (el.matches('[data-timer-description]')) { todayScreen.onTimerDescription(el.value); return; }
@@ -435,13 +442,15 @@ root.addEventListener('focusout', (event) => {
   const el = event.target;
   if (el.matches('[data-task-field]')) taskSheet.flushField(el.dataset.taskId, el.dataset.taskField);
   else if (el.matches('[data-project-field]')) projectsScreen.flushProjectField(el.dataset.projectId, el.dataset.projectField);
+  else if (el.matches('[data-nebula-field]')) nebulaScreen.onNebulaBlur(el);
   else if (el.matches('[data-rename]') && store.ui.editing?.id === el.dataset.rename) taskList.commitRename(el);
 });
 
 root.addEventListener('submit', (event) => {
   const form = event.target;
   event.preventDefault();
-  if (form.matches('[data-quick-add]')) taskList.submitQuickAdd(form);
+  if (form.matches('[data-nebula-capture]')) nebulaScreen.submitCapture(form);
+  else if (form.matches('[data-quick-add]')) taskList.submitQuickAdd(form);
   else if (form.matches('[data-agent-form]')) rail.sendMessage();
   else if (form.matches('[data-request-form]')) rail.submitRequestForm(form);
   else if (form.matches('[data-milestone-add]')) almanacScreen.submitMilestone(form);
@@ -467,6 +476,7 @@ document.addEventListener('keydown', (event) => {
   if (taskSheet.onTaskFieldKey(event)) return;
   if (taskList.handleTaskInputKey(event)) return;
   if (creationScreen.onEditorKey(event)) return;
+  if (nebulaScreen.onNebulaKey(event)) return;
   if (target.matches?.('[data-idea-add]')) {
     if (event.key === 'Enter') { event.preventDefault(); creationScreen.submitInlineIdea(target); }
     else if (event.key === 'Escape') { event.preventDefault(); store.ui.addingIdeaIn = null; render(); }
@@ -550,6 +560,7 @@ onRoute((route, { changedSection }) => {
   if (!changedSection) return;
   taskSheet.flushTaskDrafts();
   projectsScreen.flushProjectDrafts();
+  nebulaScreen.flushNebula();
   if (previousSection === 'creation') void creationScreen.leaveEditor();
   if (previousSection && previousSection !== route.section) SCREENS[previousSection]?.onLeave?.();
   previousSection = route.section;

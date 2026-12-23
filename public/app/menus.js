@@ -127,6 +127,7 @@ export function ideaMenu(id, anchor) {
         anchor, value: idea.date,
         onPick: (date) => import('./api.js').then(({ run }) => run('creation.update', { ideaId: id, expectedUpdatedAt: idea.updatedAt, date })),
       }), 0) },
+      { label: 'Move to Nebula', icon: 'nebula', run: () => import('./api.js').then(({ run }) => run('nebula.adopt', { videoId: id })).then(({ idea: moved }) => act.openNebula(moved.id)).catch(() => undefined) },
       { label: `Ask ${agentName()} about this`, icon: 'sparkle', run: () => attachContext('idea', id) },
       { type: 'separator' },
       { label: 'Delete idea…', icon: 'trash', danger: true, run: () => act.deleteIdea(id) },

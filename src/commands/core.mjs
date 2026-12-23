@@ -10,7 +10,7 @@ defineCommand({
   name: 'overview',
   title: 'Overview',
   kind: 'read',
-  description: 'A compact digest of the person\'s day: running timer, today\'s logged time, the recommended next focus, project health, overdue and due-today tasks, current reading and upcoming creation work. Start here before acting.',
+  description: 'A compact digest of the person\'s day: running timer, today\'s logged time, the recommended next focus, project health, overdue and due-today tasks, current reading, upcoming videos and what Nebula is waiting on. Start here before acting.',
   keywords: ['summary', 'digest', 'today', 'status'],
   run: async (_input, ctx) => {
     const state = await derivedState(ctx);
@@ -71,11 +71,15 @@ export function buildOverview(state) {
       upcoming: state.creation.ideas.filter((idea) => idea.date && idea.date >= today && idea.status !== 'dropped' && idea.status !== 'done')
         .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8).map((idea) => ({ id: idea.id, title: idea.title, type: idea.type, date: idea.date, status: idea.status })),
     },
+    nebula: {
+      ...state.nebula.summary,
+      calling: state.nebula.ideas.filter((idea) => idea.calling || idea.waiting).slice(0, 8).map((idea) => ({ id: idea.id, title: idea.title, calling: idea.calling, waitingSignals: idea.waiting })),
+    },
     challenge: state.challenge ? { text: state.challenge.text, progress: state.challenge.progress, target: state.challenge.target, daysLeft: state.challenge.daysLeft } : null,
   };
 }
 
-const SECTIONS = ['meta', 'summary', 'projects', 'tasks', 'reading', 'creation', 'analytics', 'todayEntries', 'timeEntries', 'recommendations', 'domains', 'categories', 'settings', 'milestones', 'challenge', 'activeSession', 'rhythmHeatmap', 'weekByDay'];
+const SECTIONS = ['meta', 'summary', 'projects', 'tasks', 'reading', 'creation', 'nebula', 'analytics', 'todayEntries', 'timeEntries', 'recommendations', 'domains', 'categories', 'settings', 'milestones', 'challenge', 'activeSession', 'rhythmHeatmap', 'weekByDay'];
 
 defineCommand({
   name: 'state.get',
@@ -97,11 +101,11 @@ defineCommand({
   name: 'search',
   title: 'Search everything',
   kind: 'read',
-  description: 'Search projects, tasks, books, ideas, milestones and time entries by text. Returns matches with kind and exact ID for follow-up commands.',
+  description: 'Search projects, tasks, books, video ideas (idea), Nebula ideas (nebula), milestones and time entries by text. Returns matches with kind and exact ID for follow-up commands.',
   keywords: ['find', 'lookup'],
   input: z.object({
     query: z.string().trim().min(1).max(200),
-    kinds: z.array(z.enum(['project', 'task', 'book', 'idea', 'milestone', 'entry'])).optional(),
+    kinds: z.array(z.enum(['project', 'task', 'book', 'idea', 'nebula', 'milestone', 'entry'])).optional(),
     includeClosed: z.boolean().optional().describe('Include completed/trashed tasks, finished/dropped books and done/dropped ideas.'),
     limit: z.number().int().min(1).max(100).optional(),
   }),
@@ -144,6 +148,11 @@ export function searchState(state, { query, kinds, includeClosed = false, limit 
     if (!includeClosed && ['dropped'].includes(idea.status)) continue;
     const value = score(idea.title, idea.type, idea.markdown.slice(0, 4000));
     if (value) matches.push({ kind: 'idea', id: idea.id, title: idea.title, subtitle: idea.type, score: value });
+  }
+  if (allow('nebula')) for (const idea of state.nebula.ideas) {
+    if (!includeClosed && idea.state !== 'open') continue;
+    const value = score(idea.title, idea.area, idea.why, idea.moment, idea.note.slice(0, 4000));
+    if (value) matches.push({ kind: 'nebula', id: idea.id, title: idea.title, subtitle: idea.area || idea.phase, score: value });
   }
   if (allow('milestone')) for (const milestone of state.milestones || []) {
     const value = score(milestone.text);

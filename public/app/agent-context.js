@@ -4,18 +4,20 @@ import { lookup, render, setPref, store } from './store.js';
 
 export const agentName = () => (store.prefs.railAgent === 'claude' ? 'Claude' : 'Codex');
 
-const LABELS = { project: 'Project', task: 'Task', book: 'Reading book', idea: 'Creation idea' };
+const LABELS = { project: 'Project', task: 'Task', book: 'Reading book', idea: 'Video idea', nebula: 'Nebula idea' };
 
 export function contextFor(kind, id) {
-  const record = kind === 'project' ? lookup.project(id) : kind === 'task' ? lookup.task(id) : kind === 'book' ? lookup.book(id) : kind === 'idea' ? lookup.idea(id) : null;
+  const record = kind === 'project' ? lookup.project(id) : kind === 'task' ? lookup.task(id) : kind === 'book' ? lookup.book(id) : kind === 'idea' ? lookup.idea(id) : kind === 'nebula' ? lookup.nebula(id) : null;
   if (!record) return null;
   const label = record.name || record.title || id;
   let snapshot = record;
   if (kind === 'idea') snapshot = { ...record, markdown: record.markdown.length > 6000 ? `${record.markdown.slice(0, 6000)}\n…(truncated; read the full idea with lifeos run creation.get --ideaId ${record.id})` : record.markdown };
+  if (kind === 'nebula') snapshot = { ...record, note: record.note.slice(0, 6000) };
   if (kind === 'project') snapshot = { ...record, domain: { id: record.domain, ...(store.state.domains[record.domain] || {}) } };
   const meta = kind === 'project' ? [store.state.domains[record.domain]?.label, record.status.replace('_', ' ')].filter(Boolean).join(' · ')
     : kind === 'book' ? [record.authors?.join(', '), record.status.replace('_', ' ')].filter(Boolean).join(' · ')
       : kind === 'task' ? [record.projectId ? lookup.project(record.projectId)?.name : 'Inbox', record.status].join(' · ')
+        : kind === 'nebula' ? [record.area, record.phase].filter(Boolean).join(' · ')
         : [record.type, record.status.replace('_', ' ')].join(' · ');
   const message = [
     `The user attached this exact existing LifeOS ${LABELS[kind].toLowerCase()} as context.`,

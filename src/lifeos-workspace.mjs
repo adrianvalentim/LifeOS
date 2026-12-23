@@ -8,9 +8,9 @@ import { appendHistory, operationContext, stableStringify } from './lifeos-histo
 import { acquireStoreLock, DEFAULT_STORE_PATH, normalizeText } from './lifeos-data.mjs';
 
 export const workspacePath = (storePath) => `${storePath}.workspace.json`;
-export const SECTIONS = ['today', 'tasks', 'projects', 'creation', 'reading', 'insights', 'almanac'];
+export const SECTIONS = ['today', 'tasks', 'projects', 'nebula', 'creation', 'reading', 'insights', 'almanac'];
 export const SECTION_LABELS = {
-  today: 'Today', tasks: 'Tasks', projects: 'Projects', creation: 'Creation',
+  today: 'Today', tasks: 'Tasks', projects: 'Projects', nebula: 'Nebula', creation: 'Videos',
   reading: 'Reading', insights: 'Insights', almanac: 'Almanac',
 };
 export const VIEW_DUE = ['any', 'overdue', 'today', 'next7', 'next30', 'dated', 'nodate'];

@@ -102,36 +102,39 @@ function applyProjectFields(store, project, input) {
   }
 }
 
+// Used inside a store transaction, so launching an idea is atomic.
+export function insertProject(current, input, now) {
+  const name = cleanLine(input.name, 120, 'Project name', { required: true });
+  if (current.projects.some((project) => normalizeText(project.name) === normalizeText(name))) {
+    throw new Error(`A project named ${name} already exists.`);
+  }
+  const status = input.status ?? 'to_do';
+  if (!PROJECT_STATUSES.includes(status)) throw new Error(`Unknown project status: ${status}`);
+  const timestamp = now.toISOString();
+  const project = {
+    id: uniqueId(slug(name, 'project'), new Set(current.projects.map((item) => item.id))),
+    name,
+    subtitle: '',
+    domain: input.domain ? requireDomain(current, input.domain) : Object.keys(current.domains)[0],
+    categoryIds: [],
+    status,
+    priority: 3,
+    plannedHours: 0,
+    deadline: null,
+    progress: null,
+    note: '',
+    createdAt: timestamp,
+    statusChangedAt: timestamp,
+  };
+  if (!project.domain) throw new Error('Create a domain before creating a project.');
+  applyProjectFields(current, project, { ...input, name });
+  current.projects.push(project);
+  return project;
+}
+
 export async function createProject(input, storePath = DEFAULT_STORE_PATH) {
   const now = resolveNow(input.now);
-  const { result: project, store } = await mutateStore((current) => {
-    const name = cleanLine(input.name, 120, 'Project name', { required: true });
-    if (current.projects.some((project) => normalizeText(project.name) === normalizeText(name))) {
-      throw new Error(`A project named ${name} already exists.`);
-    }
-    const status = input.status ?? 'to_do';
-    if (!PROJECT_STATUSES.includes(status)) throw new Error(`Unknown project status: ${status}`);
-    const timestamp = now.toISOString();
-    const project = {
-      id: uniqueId(slug(name, 'project'), new Set(current.projects.map((item) => item.id))),
-      name,
-      subtitle: '',
-      domain: input.domain ? requireDomain(current, input.domain) : Object.keys(current.domains)[0],
-      categoryIds: [],
-      status,
-      priority: 3,
-      plannedHours: 0,
-      deadline: null,
-      progress: null,
-      note: '',
-      createdAt: timestamp,
-      statusChangedAt: timestamp,
-    };
-    if (!project.domain) throw new Error('Create a domain before creating a project.');
-    applyProjectFields(current, project, { ...input, name });
-    current.projects.push(project);
-    return project;
-  }, storePath);
+  const { result: project, store } = await mutateStore((current) => insertProject(current, input, now), storePath);
   return { project, state: buildValidatedState(store, { now }) };
 }
 

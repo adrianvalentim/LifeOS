@@ -6,6 +6,7 @@ import './tasks.mjs';
 import './time.mjs';
 import './reading.mjs';
 import './creation.mjs';
+import './nebula.mjs';
 import './planning.mjs';
 import './workspace.mjs';
 import './history.mjs';

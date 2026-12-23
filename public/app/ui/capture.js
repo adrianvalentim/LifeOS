@@ -16,7 +16,8 @@ const KINDS = [
   { id: 'task', label: 'Task', icon: 'tasks', placeholder: 'Add a task — try “Draft outline fri 3pm !high #writing @Portia”' },
   { id: 'log', label: 'Log time', icon: 'clock', placeholder: '“1h 30m Vulcano color pass ~creative yesterday”' },
   { id: 'timer', label: 'Start timer', icon: 'play', placeholder: 'What are you about to focus on? “@Portia rewrite act III”' },
-  { id: 'idea', label: 'Idea', icon: 'creation', placeholder: 'A question, story or spark — add a date to schedule a Short' },
+  { id: 'nebula', label: 'Idea', icon: 'nebula', placeholder: 'What if… “sell prints of the drawings #business”' },
+  { id: 'idea', label: 'Video', icon: 'creation', placeholder: 'A question, story or spark — add a date to schedule a Short' },
   { id: 'project', label: 'Project', icon: 'projects', placeholder: 'Name the project — add a deadline like “dec 1”' },
   { id: 'book', label: 'Book', icon: 'reading', placeholder: 'Title, author or ISBN to look up' },
   { id: 'milestone', label: 'Milestone', icon: 'star', placeholder: 'Something worth remembering you achieved' },
@@ -52,6 +53,7 @@ function contextDefaults() {
 function kindForRoute() {
   const section = store.ui.route.section;
   if (section === 'creation') return 'idea';
+  if (section === 'nebula') return 'nebula';
   if (section === 'reading') return 'book';
   if (section === 'almanac') return 'milestone';
   return 'task';
@@ -241,12 +243,12 @@ function fieldsHtml(r) {
 
 function footHtml(r) {
   const ready = Boolean(r.title.trim()) && !(state.kind === 'log' && !r.durationMinutes);
-  const verb = { task: 'Add task', log: 'Log time', timer: 'Start timer', idea: 'Add idea', project: 'Create project', book: 'Search books', milestone: 'Record milestone' }[state.kind];
+  const verb = { task: 'Add task', log: 'Log time', timer: 'Start timer', nebula: 'Add to Nebula', idea: 'Add video idea', project: 'Create project', book: 'Search books', milestone: 'Record milestone' }[state.kind];
   const hint = state.kind === 'task' ? '#tag  @project  !high  fri 3pm  for 30m'
     : state.kind === 'log' ? '2h 15m  @project  ~creative  yesterday'
-      : state.kind === 'timer' ? '@project  ~deep' : state.kind === 'idea' ? 'Dated Shorts appear in Tasks' : '';
+      : state.kind === 'timer' ? '@project  ~deep' : state.kind === 'nebula' ? '#area' : state.kind === 'idea' ? 'Dated Shorts appear in Tasks' : '';
   return `<span class="capture-hint">${escapeHtml(hint)}</span>
-    <span class="capture-keys">${['task', 'idea', 'milestone'].includes(state.kind) ? '<span><kbd>⇧</kbd><kbd>↵</kbd> add another</span>' : ''}<span><kbd>⌘</kbd><kbd>↵</kbd> ${state.kind === 'book' ? 'add manually' : 'add & open'}</span></span>
+    <span class="capture-keys">${['task', 'nebula', 'idea', 'milestone'].includes(state.kind) ? '<span><kbd>⇧</kbd><kbd>↵</kbd> add another</span>' : ''}<span><kbd>⌘</kbd><kbd>↵</kbd> ${state.kind === 'book' ? 'add manually' : 'add & open'}</span></span>
     <button type="button" class="button is-primary" data-submit ${ready && !state.busy ? '' : 'disabled'}>${escapeHtml(state.busy ? 'Saving…' : verb)} <kbd>↵</kbd></button>`;
 }
 
@@ -325,7 +327,7 @@ function onKey(event) {
     closeCapture();
     return;
   }
-  if ((event.metaKey || event.ctrlKey) && /^[1-7]$/.test(event.key)) {
+  if ((event.metaKey || event.ctrlKey) && /^[1-8]$/.test(event.key)) {
     event.preventDefault();
     switchKind(KINDS[Number(event.key) - 1].id);
     return;
@@ -418,6 +420,8 @@ async function submit({ keepOpen = false, open = false }) {
       await act.logTime({ durationMinutes: r.durationMinutes, ...(r.projectId !== undefined ? { projectId: r.projectId } : {}), activityType: r.activityType || undefined, description: title, rawInput: original, ...(r.dueDate ? { date: r.dueDate } : {}) });
     } else if (kind === 'timer') {
       await act.startTimer({ projectId: r.projectId ?? null, description: title, activityType: r.activityType || undefined });
+    } else if (kind === 'nebula') {
+      await act.captureNebula({ title, ...(r.tags[0] ? { area: r.tags[0] } : {}) }, { open });
     } else if (kind === 'idea') {
       await act.createIdea({ title, type: r.ideaType, ...(r.dueDate ? { date: r.dueDate } : {}) }, { open });
     } else if (kind === 'project') {
