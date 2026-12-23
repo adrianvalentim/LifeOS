@@ -244,9 +244,9 @@ test('Nebula shows one idea for Now, the rest in order, one idea and the agent c
   store.prefs.nebula = { area: 'all' };
   mount(next, { section: 'nebula' });
   const page = render(nebulaScreen);
-  assert.match(page, /class="now"[\s\S]*Repair café[\s\S]*Codex: The library lends its hall[\s\S]*Ask the library/);
+  assert.match(page, /class="now"[\s\S]*Repair café[\s\S]*aria-label="Codex: The library lends its hall"[\s\S]*Ask the library/);
   assert.match(page, /class="row-rank">2<[\s\S]*Paper observatory/);
-  assert.match(page, /1 idea to place[\s\S]*Loose thought/);
+  assert.match(page, /New <b>1<\/b>[\s\S]*Loose thought/);
   assert.match(page, /Someday[\s\S]*Learn to sail/);
   assert.match(page, /1 let go[\s\S]*Old plan/);
   mount(next, { section: 'nebula', id: 'Repair café' });

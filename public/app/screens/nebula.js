@@ -8,7 +8,7 @@ import { agentName, attachContext } from '../agent-context.js';
 import { run } from '../api.js';
 import { paintSky, starGlyph } from '../components/sky.js';
 import { cx, html, raw } from '../dom.js';
-import { formatDate, normalize, plural, timeAgo } from '../format.js';
+import { formatDate, normalize, timeAgo } from '../format.js';
 import { icon } from '../icons.js';
 import { navigate } from '../router.js';
 import { lookup, render, setPref, store } from '../store.js';
@@ -18,15 +18,14 @@ import { pickDate } from '../ui/pickers.js';
 import { toast } from '../ui/toast.js';
 
 export const SHELF = { now: 'Now', next: 'Next', later: 'Later', someday: 'Someday' };
-const SHELF_NOTES = { next: 'three at most', later: 'they matter, in this order', someday: 'nice to have around, no pressure' };
 const SIGNAL_LABELS = { opportunity: 'An opening', question: 'A question', connection: 'A connection', note: 'A note' };
 const DEFAULT_AREAS = ['business', 'software', 'life'];
 // What the person is asked about each new idea. Plain words, no scales.
 const CHOICES = [
-  { shelf: 'next', title: 'I want it soon', note: 'In the coming weeks' },
-  { shelf: 'later', title: 'It matters, but not yet', note: 'Worth keeping in order' },
-  { shelf: 'someday', title: 'It is just a nice idea', note: 'No pressure, no order' },
-  { shelf: null, title: 'Let it go', note: 'You can always bring it back' },
+  { shelf: 'next', title: 'I want it soon' },
+  { shelf: 'later', title: 'It matters, but not yet' },
+  { shelf: 'someday', title: 'It is just a nice idea' },
+  { shelf: null, title: 'Let it go' },
 ];
 const local = { drafts: {}, timers: {}, flow: null, painted: new WeakMap(), observer: null, focusRow: null };
 
@@ -56,10 +55,10 @@ function renderPage() {
         <header class="nebula-head">
           <h1 class="display-sm">Nebula</h1>
           <form class="nebula-capture" data-nebula-capture>
-            ${icon('plus', { size: 16 })}<input name="title" placeholder="A new idea…" maxlength="340" autocomplete="off" aria-label="New idea. Add #area to file it" value="${store.ui.drafts.nebula || ''}" data-quick-input="nebula"><small>#area files it</small><kbd>↵</kbd>
+            ${icon('plus', { size: 16 })}<input name="title" maxlength="340" autocomplete="off" aria-label="New idea. Add #area to file it" value="${store.ui.drafts.nebula || ''}" data-quick-input="nebula">
           </form>
         </header>
-        ${summary.open ? renderNow() : html`<p class="nebula-empty">Write down every idea you are carrying, one per line. Then Nebula asks you a few short questions and tells you which one to begin.</p>`}
+        ${summary.open ? renderNow() : html`<p class="nebula-empty">Write down every idea you are carrying.</p>`}
         ${summary.now + summary.next ? renderShelf('next') : ''}
         ${renderFresh()}
         ${summary.open > 7 || store.ui.filter ? renderTools() : ''}
@@ -74,10 +73,10 @@ function renderPage() {
 }
 
 function renderTools() {
-  const { areas, summary } = nebula();
+  const { areas } = nebula();
   return html`<div class="nebula-tools">
-    <div class="chip-row" role="group" aria-label="Areas">${areas.length > 1 ? [{ name: 'all', total: summary.open }, ...areas].map((area) => html`<button type="button" class="${cx('filter-chip', prefs().area === area.name && 'is-active')}" data-action="nebula-area" data-area="${area.name}">${area.name} <b>${area.total}</b></button>`) : ''}</div>
-    <label class="filter-field">${icon('search', { size: 14 })}<input type="search" placeholder="Find an idea" value="${store.ui.filter}" data-page-filter aria-label="Find an idea"><kbd>/</kbd></label>
+    <div class="chip-row" role="group" aria-label="Areas">${areas.length > 1 ? [{ name: 'all' }, ...areas].map((area) => html`<button type="button" class="${cx('filter-chip', prefs().area === area.name && 'is-active')}" data-action="nebula-area" data-area="${area.name}">${area.name}</button>`) : ''}</div>
+    <label class="filter-field">${icon('search', { size: 14 })}<input type="search" value="${store.ui.filter}" data-page-filter aria-label="Find an idea"></label>
   </div>`;
 }
 
@@ -89,39 +88,35 @@ function renderNow() {
     const pool = contenders(nebula().ideas);
     return html`<section class="now is-open" data-key="now-open" data-shelf="now">${plate(3, html`<div class="now-words">
       <h2 class="label">Now</h2>
-      <p class="now-title">${pool.length ? 'Which one is it?' : 'Nothing here yet'}</p>
-      <p class="now-why">${pool.length > 1 ? `${pool.length === 2 ? 'One short question' : 'Two or three short questions'} and you will know.` : pool.length ? 'There is only one candidate.' : 'Sort your new ideas first. It takes a moment each.'}</p>
-      <div class="now-actions">${pool.length ? html`<button type="button" class="plate-button" data-action="nebula-choose">${pool.length > 1 ? 'Help me choose' : `Choose “${pool[0].title}”`}</button>` : html`<button type="button" class="plate-button" data-action="nebula-sort">Sort my ideas</button>`}</div>
+      <p class="now-title">${pool.length ? 'Which one?' : 'Nothing yet'}</p>
+      <div class="now-actions">${pool.length ? html`<button type="button" class="plate-button" data-action="nebula-choose">${pool.length > 1 ? 'Choose' : `Choose “${pool[0].title}”`}</button>` : html`<button type="button" class="plate-button" data-action="nebula-sort">Sort</button>`}</div>
     </div>`)}</section>`;
   }
   return html`<section class="now" data-key="now-${idea.id}" data-shelf="now">${plate(seedOf(idea.id), html`<div class="now-words">
       <h2 class="label">Now</h2>
-      <a class="now-title" href="/nebula/${encodeURIComponent(idea.id)}">${idea.title}</a>
-      ${idea.why.trim() ? html`<p class="now-why">${idea.why}</p>` : ''}
-      ${renderFind(idea)}
-      <label class="now-step"><span>First step</span><textarea rows="1" maxlength="1000" placeholder="The smallest one, an hour or less" data-nebula-field="firstStep" data-id="${idea.id}">${fieldValue(idea, 'firstStep')}</textarea></label>
-      <div class="now-actions"><button type="button" class="plate-button" data-action="nebula-launch" data-id="${idea.id}" aria-haspopup="menu">Begin</button><button type="button" class="plate-link" data-action="nebula-think" data-id="${idea.id}">Think with ${agentName()}</button>${contenders(nebula().ideas).length > 1 ? html`<button type="button" class="plate-link" data-action="nebula-choose">Choose again</button>` : ''}</div>
-    </div>`, html`<span class="now-star">${raw(starGlyph(idea.formed + 1, { size: 74 }))}</span>`)}</section>`;
+      <a class="now-title" href="/nebula/${encodeURIComponent(idea.id)}">${idea.title}${renderFind(idea)}</a>
+      <label class="now-step">${icon('arrow-right', { size: 15 })}<textarea rows="1" maxlength="1000" placeholder="First step" aria-label="First step" data-nebula-field="firstStep" data-id="${idea.id}">${fieldValue(idea, 'firstStep')}</textarea></label>
+      <div class="now-actions"><button type="button" class="plate-button" data-action="nebula-launch" data-id="${idea.id}" aria-haspopup="menu">Begin</button>${contenders(nebula().ideas).length > 1 ? html`<button type="button" class="plate-link" data-action="nebula-choose">Choose again</button>` : ''}</div>
+    </div>`, html`<span class="now-star">${raw(starGlyph(2, { size: 30 }))}</span>`)}</section>`;
 }
 
-// What an agent found, or a date that came, said in one line where the idea is.
+// What an agent found, or a date that came: one dot. The words are inside.
 function renderFind(idea) {
   const signal = idea.signals.filter((item) => !item.verdict).at(-1);
-  if (signal) return html`<p class="find">${signal.from}: ${signal.text}</p>`;
-  if (idea.calling === 'date') return html`<p class="find">You wanted this back on ${formatDate(idea.momentDate, { today: today() })}${idea.moment.trim() ? `: ${idea.moment}` : ''}</p>`;
-  return '';
+  const text = signal ? `${signal.from}: ${signal.text}` : idea.calling === 'date' ? `Its date came, ${formatDate(idea.momentDate, { today: today() })}` : '';
+  return text ? html`<i class="find" role="img" aria-label="${text}" title="${text}"></i>` : '';
 }
 
 function renderFresh() {
   const fresh = ideasOn('fresh');
   if (!fresh.length) return '';
   return html`<section class="shelf is-fresh" data-key="shelf-fresh">
-    <header><h2 class="label">New</h2><span>${plural(fresh.length, 'idea')} to place</span>${fresh.length > 1 ? html`<button type="button" class="button small is-primary" data-action="nebula-sort">Sort them one by one</button>` : ''}</header>
+    <header><h2 class="label">New <b>${fresh.length}</b></h2>${contenders(nebula().ideas).length ? html`<button type="button" class="button small is-primary" data-action="nebula-sort">Sort</button>` : ''}</header>
     <ol>${fresh.slice(0, 6).map((idea) => html`<li class="${cx('idea-row', selectedId() === idea.id && 'is-chosen')}" data-key="row-${idea.id}" data-draggable="nebula" data-idea-id="${idea.id}">
       <i class="row-rank" aria-hidden="true">·</i><a href="/nebula/${encodeURIComponent(idea.id)}" draggable="false" data-row>${idea.title}${renderFind(idea)}</a>
       <span class="row-place">${['next', 'later', 'someday'].map((shelf) => html`<button type="button" class="button tiny" data-action="nebula-place" data-id="${idea.id}" data-shelf-to="${shelf}">${SHELF[shelf]}</button>`)}</span>
     </li>`)}</ol>
-    ${fresh.length > 6 ? html`<p class="shelf-more">and ${fresh.length - 6} more</p>` : ''}
+    ${fresh.length > 6 ? html`<p class="shelf-more">${fresh.length - 6} more</p>` : ''}
   </section>`;
 }
 
@@ -130,14 +125,12 @@ function renderShelf(shelf) {
   const ideas = all.filter(matches);
   if (!nebula().summary.open || (!all.length && shelf === 'someday')) return '';
   return html`<section class="${cx('shelf', `is-${shelf}`)}" data-key="shelf-${shelf}" data-shelf="${shelf}">
-    <header><h2 class="label">${SHELF[shelf]}</h2><span>${SHELF_NOTES[shelf]}</span></header>
+    <header><h2 class="label">${SHELF[shelf]}</h2></header>
     <ol>${ideas.map((idea) => html`<li class="${cx('idea-row', selectedId() === idea.id && 'is-chosen')}" data-key="row-${idea.id}" data-draggable="nebula" data-idea-id="${idea.id}">
       <i class="row-rank">${idea.rank || ''}</i>
-      <a href="/nebula/${encodeURIComponent(idea.id)}" draggable="false" data-row aria-label="${idea.rank ? `${idea.rank}. ` : ''}${idea.title}">${idea.title}${renderFind(idea)}</a>
-      <span class="row-area">${idea.area || ''}</span>
+      <a href="/nebula/${encodeURIComponent(idea.id)}" draggable="false" data-row>${idea.title}${renderFind(idea)}</a>
       <button type="button" class="icon-button small row-move" data-action="nebula-move" data-id="${idea.id}" aria-label="Move ${idea.title}" aria-haspopup="menu">${icon('more', { size: 15 })}</button>
     </li>`)}</ol>
-    ${ideas.length ? '' : html`<p class="shelf-more">${all.length ? 'None that match' : shelf === 'next' ? 'Free seats. Drag an idea here, or sort the new ones.' : 'Nothing waiting'}</p>`}
   </section>`;
 }
 
@@ -228,14 +221,14 @@ function renderFlow() {
   const { flow } = local;
   const choosing = flow.kind === 'choose';
   const total = choosing ? flow.pool.length - 1 : flow.queue.length;
-  const top = html`<header class="flow-top"><span class="label">${choosing ? 'Choosing' : 'Sorting'} ${choosing ? flow.at : flow.at + 1} of ${total}</span><i class="flow-line"><b style="width:${((choosing ? flow.at - 1 : flow.at) / total * 100).toFixed(1)}%"></b></i><button type="button" class="button ghost small" data-action="flow-end">Stop here <kbd>esc</kbd></button></header>`;
+  const top = html`<header class="flow-top"><span class="label" aria-label="${choosing ? 'Choosing' : 'Sorting'}, ${choosing ? flow.at : flow.at + 1} of ${total}">${choosing ? flow.at : flow.at + 1}/${total}</span><i class="flow-line"><b style="width:${((choosing ? flow.at - 1 : flow.at) / total * 100).toFixed(1)}%"></b></i><button type="button" class="icon-button small" data-action="flow-end" aria-label="Stop" title="Stop (esc)">${icon('x', { size: 15 })}</button></header>`;
   if (choosing || flow.shelf) {
     const [left, right] = pair().map((id) => lookup.nebula(id));
-    const card = (idea, side) => html`<button type="button" class="duel" data-action="flow-pick" data-side="${side}" data-key="duel-${idea.id}">${plate(seedOf(idea.id), html`<span class="duel-title">${idea.title}</span>${idea.why.trim() ? html`<span class="duel-why">${idea.why}</span>` : ''}<kbd>${side ? '→' : '←'}</kbd>`)}</button>`;
+    const card = (idea, side) => html`<button type="button" class="duel" data-action="flow-pick" data-side="${side}" data-key="duel-${idea.id}">${plate(seedOf(idea.id), html`<span class="duel-title">${idea.title}</span>${idea.why.trim() ? html`<span class="duel-why">${idea.why}</span>` : ''}`)}</button>`;
     return html`<div class="screen nebula-flow" data-key="flow-pair">${top}<div class="flow-stage">
-      <h1 class="flow-ask">${choosing ? 'If you could only do one of these?' : 'Which matters more?'}</h1>
+      <h1 class="flow-ask">${choosing ? 'Which one?' : 'Which matters more?'}</h1>
       <div class="duels">${card(left, 0)}${card(right, 1)}</div>
-      <button type="button" class="button ghost" data-action="flow-pick" data-side="2">Too close to call <kbd>↓</kbd></button>
+      <button type="button" class="button ghost" data-action="flow-pick" data-side="2">Too close</button>
     </div></div>`;
   }
   const idea = lookup.nebula(flow.queue[flow.at]);
@@ -243,7 +236,7 @@ function renderFlow() {
   return html`<div class="screen nebula-flow" data-key="flow-place">${top}<div class="flow-stage">
     <h1 class="flow-title" data-key="flow-${idea.id}">${idea.title}</h1>
     ${more ? html`<p class="flow-more">${more.length > 260 ? `${more.slice(0, 258).trimEnd()}…` : more}</p>` : ''}
-    <ol class="flow-choices">${CHOICES.map((choice, index) => html`<li><button type="button" data-action="flow-shelf" data-index="${index}"><kbd>${index + 1}</kbd><b>${choice.title}</b><span>${choice.note}</span></button></li>`)}</ol>
+    <ol class="flow-choices">${CHOICES.map((choice, index) => html`<li><button type="button" data-action="flow-shelf" data-index="${index}"><kbd>${index + 1}</kbd><b>${choice.title}</b></button></li>`)}</ol>
   </div></div>`;
 }
 
@@ -264,20 +257,21 @@ function renderSignal(idea, signal) {
 
 function renderIdea(idea) {
   const launched = idea.state === 'launched';
-  const piece = (label, body) => html`<section class="piece"><h3 class="label">${label}</h3>${body}</section>`;
-  const area = (field, placeholder, rows = 1) => html`<textarea rows="${rows}" placeholder="${placeholder}" data-nebula-field="${field}" data-id="${idea.id}">${fieldValue(idea, field)}</textarea>`;
+  const piece = (label, body) => html`<label class="piece"><span class="label">${label}</span>${body}</label>`;
+  const area = (field, rows = 1) => html`<textarea rows="${rows}" data-nebula-field="${field}" data-id="${idea.id}">${fieldValue(idea, field)}</textarea>`;
   const fresh = idea.signals.filter((signal) => !signal.verdict).reverse();
   const kept = idea.signals.filter((signal) => signal.verdict).reverse();
   return html`
-    <div class="idea-top"><button type="button" class="prop-chip" data-action="nebula-set-area" data-id="${idea.id}" aria-haspopup="menu">${idea.area || 'File it under…'}</button><span class="spacer"></span><button type="button" class="icon-button small" data-action="nebula-menu" data-id="${idea.id}" aria-label="More" aria-haspopup="menu">${icon('more', { size: 15 })}</button><a class="icon-button small" href="/nebula" aria-label="Close">${icon('x', { size: 15 })}</a></div>
+    <div class="idea-top"><button type="button" class="prop-chip" data-action="nebula-set-area" data-id="${idea.id}" aria-haspopup="menu">${idea.area || 'Area'}</button><span class="spacer"></span><button type="button" class="icon-button small" data-action="nebula-menu" data-id="${idea.id}" aria-label="More" aria-haspopup="menu">${icon('more', { size: 15 })}</button><a class="icon-button small" href="/nebula" aria-label="Close">${icon('x', { size: 15 })}</a></div>
     <textarea class="idea-heading" rows="1" maxlength="300" aria-label="Idea" data-nebula-field="title" data-id="${idea.id}">${fieldValue(idea, 'title')}</textarea>
     ${launched ? html`<p class="idea-launched">Begun ${timeAgo(idea.launched.at)} as a ${idea.launched.kind}. <button type="button" class="link-button" data-action="nebula-open-launched" data-id="${idea.id}">Open it</button></p>` : html`<div class="segmented idea-shelf" role="group" aria-label="Priority">${SHELVES.map((shelf) => html`<button type="button" class="${idea.shelf === shelf ? 'is-active' : ''}" aria-pressed="${String(idea.shelf === shelf)}" data-action="nebula-place" data-id="${idea.id}" data-shelf-to="${shelf}">${SHELF[shelf]}</button>`)}</div>`}
     ${fresh.map((signal) => renderSignal(idea, signal))}
-    ${piece('Why it matters', area('why', 'Why does this one pull you?', 2))}
-    ${piece('First step', area('firstStep', 'The smallest one, an hour or less'))}
-    ${piece('Its moment', html`${area('moment', 'What would have to be true? Your agents watch for it.', 2)}<button type="button" class="${cx('prop-chip', idea.calling === 'date' && 'overdue')}" data-action="nebula-date" data-id="${idea.id}">${icon('calendar', { size: 12 })}${idea.momentDate ? formatDate(idea.momentDate, { today: today() }) : 'Or a date to bring it back'}</button>`)}
-    ${piece('Notes', area('note', 'Anything else', 3))}
-    ${kept.length ? html`<details class="kept" data-keep-open><summary class="label">Earlier finds ${kept.length}</summary>${kept.map((signal) => renderSignal(idea, signal))}</details>` : ''}
+    ${piece('Why', area('why'))}
+    ${piece('First step', area('firstStep'))}
+    ${piece('When', area('moment'))}
+    <button type="button" class="${cx('prop-chip', idea.calling === 'date' && 'overdue')}" data-action="nebula-date" data-id="${idea.id}">${icon('calendar', { size: 12 })}${idea.momentDate ? formatDate(idea.momentDate, { today: today() }) : 'Date'}</button>
+    ${piece('Notes', area('note', 2))}
+    ${kept.length ? html`<details class="kept" data-keep-open><summary class="label">Earlier ${kept.length}</summary>${kept.map((signal) => renderSignal(idea, signal))}</details>` : ''}
     ${launched ? '' : html`<footer class="idea-foot">${idea.state === 'resting'
       ? html`<button type="button" class="button is-primary" data-action="nebula-wake" data-id="${idea.id}">Bring it back</button>`
       : html`<button type="button" class="button is-primary" data-action="nebula-launch" data-id="${idea.id}" aria-haspopup="menu">Begin</button><button type="button" class="button" data-action="nebula-think" data-id="${idea.id}">Think with ${agentName()}</button><button type="button" class="button ghost" data-action="nebula-rest" data-id="${idea.id}">Let it go</button>`}</footer>`}`;

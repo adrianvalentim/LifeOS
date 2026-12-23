@@ -44,7 +44,7 @@ function mount() {
   root = document.createElement('div');
   root.className = 'palette-backdrop';
   root.innerHTML = `<div class="palette" role="dialog" aria-modal="true" aria-label="Command palette">
-    <div class="palette-search">${icon('search', { size: 17 })}<input class="palette-input" type="text" placeholder="Search or type a command…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list"><kbd>esc</kbd></div>
+    <div class="palette-search">${icon('search', { size: 17 })}<input class="palette-input" type="text"  autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list"><kbd>esc</kbd></div>
     <div class="palette-list" id="palette-list" role="listbox"></div>
     <footer class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>→</kbd> actions</span><span><kbd>⌘</kbd><kbd>↵</kbd> create task</span></footer>
   </div>`;

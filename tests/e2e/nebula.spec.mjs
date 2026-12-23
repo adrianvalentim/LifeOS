@@ -16,7 +16,7 @@ test('new ideas are sorted by simple questions, and two answers choose the one f
   await expect(rows(page, 'fresh')).toHaveCount(4);
   expect(await saved(app, 'A repair café')()).toMatchObject({ area: 'life', shelf: null });
 
-  await page.getByRole('button', { name: 'Sort them one by one' }).click();
+  await page.getByRole('button', { name: 'Sort', exact: true }).click();
   const title = page.locator('.flow-title');
   await expect(title).toHaveText('A repair café');
   await page.keyboard.press('1'); // soon
@@ -32,7 +32,7 @@ test('new ideas are sorted by simple questions, and two answers choose the one f
   await expect(rows(page, 'someday')).toHaveText(['Learn to sail']);
   await expect.poll(async () => (await saved(app, 'Glow ink')()).state).toBe('resting');
 
-  await page.getByRole('button', { name: 'Help me choose' }).click();
+  await page.getByRole('button', { name: 'Choose', exact: true }).click();
   await page.locator('.duel', { hasText: 'A repair café' }).click();
   await expect(page.locator('.now-title')).toHaveText('A repair café');
   await expect.poll(shelfOf(app, 'A repair café')).toBe('now');
@@ -91,11 +91,11 @@ test('what an agent leaves appears live on its idea and can be turned down', asy
   await app.goto('/nebula');
   await post(app, 'nebula.capture', { title: 'Science night', moment: 'A grant opens', shelf: 'later' });
   await post(app, 'nebula.signal', { idea: 'Science night', kind: 'opportunity', text: 'The city opened its culture grant.', from: 'Codex' });
-  await expect(rows(page, 'later')).toContainText('Codex: The city opened its culture grant.');
+  await expect(rows(page, 'later').getByRole('img', { name: 'Codex: The city opened its culture grant.' })).toBeVisible();
   await rows(page, 'later').click();
   await page.getByRole('button', { name: 'Not for me' }).click();
   await expect.poll(async () => (await saved(app, 'Science night')()).signals[0].verdict).toBe('dismissed');
-  await expect(rows(page, 'later')).toHaveText('Science night');
+  await expect(rows(page, 'later').getByRole('img')).toHaveCount(0);
 });
 
 test('quick capture reaches Nebula, and an idea can be let go, brought back and deleted', async ({ app, page }) => {

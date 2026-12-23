@@ -1,5 +1,5 @@
 // The night plate that lights the one chosen idea: a cloud of dust gathered
-// around its star, stippled like an old print. Every idea has its own sky, and
+// around its star. Every idea has its own sky, and
 // always the same one.
 const CLOUD = [[62, 98, 142], [196, 84, 66], [255, 219, 172]];
 const GRAIN = '236,230,217';
@@ -36,7 +36,7 @@ function densityFor(star, w, h, seed) {
     const dx = x - sx; const dy = y - sy;
     const far = dx * dx + dy * dy;
     const pull = 0.34 * Math.exp(-far / 0.035) + 0.62 * Math.exp(-(dx * dx * 0.8 + dy * dy * 1.6) / 0.42);
-    return { d: smooth(0.24, 0.62, n) * Math.min(1, pull) * smooth(0.18, 0.62, px / w), warp };
+    return { d: smooth(0.24, 0.62, n) * Math.min(1, pull) * smooth(0.42, 0.8, px / w), warp };
   };
 }
 
@@ -72,19 +72,16 @@ export function paintSky(canvas, { star, width, height, seed = 0 }) {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(small, 0, 0, canvas.width, canvas.height);
 
-  // Stippling: every grain is a printed dot, denser where the dust gathers.
+  // A few far stars, and nothing else: the plate has to stay easy to read on.
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  const step = 5.5; const shift = Math.floor(seed * 100);
+  const step = 26; const shift = Math.floor(seed * 100);
   for (let gy = 0; gy * step < height; gy += 1) {
     for (let gx = 0; gx * step < width; gx += 1) {
-      const a = hash(gx + 11 + shift, gy + 5); const b = hash(gx + 71 + shift, gy + 31); const c = hash(gx + 131 + shift, gy + 97);
-      const x = (gx + a) * step; const y = (gy + b) * step;
-      const { d } = density(x, y);
-      const faint = c > 0.992; // stars far behind the cloud
-      if (!faint && c > d * 0.8) continue;
-      ctx.fillStyle = `rgba(${GRAIN},${faint ? 0.5 : 0.16 + d * 0.32})`;
+      if (hash(gx + 131 + shift, gy + 97) < 0.93) continue;
+      const a = hash(gx + 11 + shift, gy + 5); const b = hash(gx + 71 + shift, gy + 31);
+      ctx.fillStyle = `rgba(${GRAIN},${0.25 + b * 0.35})`;
       ctx.beginPath();
-      ctx.arc(x, y, faint ? 0.5 + b * 0.6 : 0.3 + a * 0.45, 0, 6.2832);
+      ctx.arc((gx + a) * step, (gy + b) * step, 0.5 + b * 0.5, 0, 6.2832);
       ctx.fill();
     }
   }

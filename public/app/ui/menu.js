@@ -107,7 +107,7 @@ function paint(level, { keepSearch = false } = {}) {
   level.items = items;
   const { element, options } = level;
   const searchMarkup = options.search
-    ? `<div class="menu-search">${icon('search', { size: 14 })}<input type="text" autocomplete="off" spellcheck="false" placeholder="${escapeHtml(options.search.placeholder || 'Search…')}" value="${escapeHtml(level.query)}"></div>`
+    ? `<div class="menu-search">${icon('search', { size: 14 })}<input type="text" autocomplete="off" spellcheck="false" aria-label="${escapeHtml(options.search.placeholder || 'Search')}" value="${escapeHtml(level.query)}"></div>`
     : '';
   const body = items.map((item, index) => renderItem(item, index)).join('') || '<div class="menu-empty">Nothing here</div>';
   if (keepSearch && element.querySelector('.menu-items')) {

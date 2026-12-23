@@ -162,7 +162,7 @@ function renderMasthead() {
     <a class="mast-title" href="/${state.workspace.startScreen}" title="${state.meta.tagline}">${state.meta.appName}</a>
     <div class="mast-tools">
       ${renderTimerSlot()}
-      <button type="button" class="mast-search" data-action="open-palette" title="Search and commands (⌘K)">${icon('search', { size: 14 })}<span>Search</span><kbd>⌘K</kbd></button>
+      <button type="button" class="mast-search" data-action="open-palette" title="Search and commands (⌘K)" aria-label="Search and commands">${icon('search', { size: 15 })}</button>
       <button type="button" class="button small is-primary mast-new" data-action="new-menu" aria-haspopup="menu" title="Create (N)">${icon('plus', { size: 13 })}<span>New</span></button>
       <button type="button" class="${cx('icon-button mast-rail', store.prefs.railOpen && 'is-active')}" data-action="rail-toggle" aria-label="Agent rail" title="Agent rail (⌘J)">${icon('rail', { size: 16 })}</button>
     </div>

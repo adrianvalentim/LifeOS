@@ -64,7 +64,7 @@ export function render_() {
           </div>
         </div>
         <div class="page-tools">
-          <label class="filter-field">${icon('search', { size: 14 })}<input type="search" placeholder="Filter" value="${store.ui.filter}" data-page-filter aria-label="Filter this list"><kbd>/</kbd></label>
+          <label class="filter-field">${icon('search', { size: 14 })}<input type="search" value="${store.ui.filter}" data-page-filter aria-label="Filter this list"></label>
           ${store.ui.filter && scope.lifecycle === 'active' ? html`<button type="button" class="button ghost small" data-action="tasks-save-filter">${icon('list', { size: 14 })}Save view</button>` : ''}
           ${scope.view ? html`<button type="button" class="icon-button" data-action="tasks-edit-view" aria-label="Edit view">${icon('sliders', { size: 15 })}</button>` : ''}
           <button type="button" class="button ghost small" data-action="tasks-view-options" aria-haspopup="menu">${icon('sliders', { size: 14 })}${settings.groupBy !== 'none' ? GROUPINGS[settings.groupBy] || 'By day' : SORTS[settings.sortBy] || 'View'}</button>

@@ -1259,9 +1259,11 @@ dependency-free set of ES modules under `public/app/` and stylesheets under
   answers "what now?" first. The Now idea is the only lit thing, on a plate of
   night sky unique to it (`components/sky.js`), with its first step editable and
   one main action, Begin. Under it: Next, New (not placed yet), Later and
-  Someday, numbered in order of importance. *Sort them one by one* shows one
+  Someday, numbered in order of importance. The page carries almost no words: no hints in
+  empty boxes, no explanations, and a find or a date that came is one rubric dot
+  whose text is inside the idea. *Sort* shows one
   idea and four plain choices; for Next and Later it then asks "Which matters
-  more?" about two ideas at a time, three questions at most. *Help me choose* and
+  more?" about two ideas at a time, three questions at most. *Choose* and
   *Choose again* keep the winner of each pair for Now. Nobody is asked to rate
   anything. Rows drag between shelves; on a focused row 1–4 choose a shelf and
   ⌥↑↓ reorder. An idea opens beside the list, or over it on narrow windows.

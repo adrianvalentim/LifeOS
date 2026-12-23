@@ -76,7 +76,7 @@ function renderMilestones() {
   }
   return html`<section class="card milestones-card">
     <header class="card-head"><h3>Milestones <small>${state.milestones?.length || 0}</small></h3>
-      <label class="filter-field">${icon('search', { size: 14 })}<input type="search" placeholder="Search milestones" value="${store.ui.filter}" data-page-filter aria-label="Search milestones"><kbd>/</kbd></label></header>
+      <label class="filter-field">${icon('search', { size: 14 })}<input type="search" value="${store.ui.filter}" data-page-filter aria-label="Search milestones"></label></header>
     <form class="milestone-add" data-milestone-add><span>${icon('star', { size: 14 })}</span><input name="text" placeholder="Record something you achieved today…" maxlength="300" autocomplete="off"><button type="submit" class="button small">Add</button></form>
     ${milestones.length ? html`<div class="timeline">${[...byMonth.entries()].map(([month, items]) => html`<div class="timeline-month">
       <h4>${new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-15T12:00:00Z`))}</h4>

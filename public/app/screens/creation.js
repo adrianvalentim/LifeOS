@@ -41,7 +41,7 @@ export function render_() {
     <header class="page-head wide">
       <div class="page-title"><div><h1 class="display-sm">Videos</h1><p>${plural(ideas.length, 'idea')} · ${ideas.filter((idea) => idea.status === 'doing').length} in progress · ${ideas.filter((idea) => idea.status === 'done').length} done</p></div></div>
       <div class="page-tools">
-        <label class="filter-field">${icon('search', { size: 14 })}<input type="search" placeholder="Search ideas" value="${store.ui.filter}" data-page-filter aria-label="Search ideas"><kbd>/</kbd></label>
+        <label class="filter-field">${icon('search', { size: 14 })}<input type="search" value="${store.ui.filter}" data-page-filter aria-label="Search ideas"></label>
         <button type="button" class="button ghost small" data-action="creation-sort">${icon('sort', { size: 14 })}${SORTS[prefs.sort] || 'Board order'}</button>
         <div class="segmented icons" role="group" aria-label="Layout">
           <button type="button" class="${view === 'board' ? 'is-active' : ''}" data-action="creation-view" data-view="board" title="Board" aria-label="Board">${icon('board', { size: 15 })}</button>

@@ -50,7 +50,7 @@ export function render_() {
     <header class="page-head wide">
       <div class="page-title"><div><h1 class="display-sm">Reading</h1><p>${state.reading.summary.byStatus.reading} reading now · ${finishedThisYear} finished in ${year} · ${plural(books.length, 'book')} in the library</p></div></div>
       <div class="page-tools">
-        ${view === 'library' ? html`<label class="filter-field">${icon('search', { size: 14 })}<input type="search" placeholder="Filter library" value="${store.ui.filter}" data-page-filter aria-label="Filter library"><kbd>/</kbd></label>` : ''}
+        ${view === 'library' ? html`<label class="filter-field">${icon('search', { size: 14 })}<input type="search" value="${store.ui.filter}" data-page-filter aria-label="Filter library"></label>` : ''}
         <div class="segmented" role="group" aria-label="Layout">
           <button type="button" class="${view === 'board' ? 'is-active' : ''}" data-action="reading-view" data-view="board">Shelf</button>
           <button type="button" class="${view === 'library' ? 'is-active' : ''}" data-action="reading-view" data-view="library">Library</button>

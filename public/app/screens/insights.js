@@ -147,7 +147,7 @@ function renderTimeLog() {
   return html`<section class="card time-log" id="time-log">
     <header class="card-head"><h2>Time log <small>${plural(entries.length, 'entry', 'entries')} · ${formatMinutes(total)}</small></h2>
       <div class="card-tools">
-        <label class="filter-field">${icon('search', { size: 14 })}<input type="search" placeholder="Filter entries" value="${store.ui.filter}" data-page-filter aria-label="Filter entries"></label>
+        <label class="filter-field">${icon('search', { size: 14 })}<input type="search" value="${store.ui.filter}" data-page-filter aria-label="Filter entries"></label>
         <select class="select-small" data-log-type aria-label="Activity type"><option value="all" ${type === 'all' ? 'selected' : ''}>All types</option>${Object.entries(ACTIVITY_LABELS).map(([value, label]) => html`<option value="${value}" ${type === value ? 'selected' : ''}>${label}</option>`)}</select>
       </div>
     </header>

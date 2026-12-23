@@ -197,7 +197,7 @@ function renderAgents() {
       <p class="muted small">Theme, sections, saved views and pins live in the workspace file, so an agent can rearrange LifeOS around a new need (“add a Writing view for #script tasks due this week and pin it”). ${presence.views.length} views and ${presence.pinned.length} pins configured.</p>
     `)}
     ${group(`Command reference${commands.length ? ` · ${commands.length}` : ''}`, null, html`
-      <label class="filter-field wide">${icon('search', { size: 14 })}<input type="search" placeholder="Search commands" value="${local.commandFilter}" data-command-filter aria-label="Search commands"></label>
+      <label class="filter-field wide">${icon('search', { size: 14 })}<input type="search" value="${local.commandFilter}" data-command-filter aria-label="Search commands"></label>
       ${local.commands ? html`<div class="command-ref">${shown.map((command) => html`<details data-key="cmd-${command.name}" data-keep-open>
         <summary><code>${command.name}</code><span>${command.title}</span><small class="${cx('kind', command.kind)}">${command.kind}</small></summary>
         <p>${command.description}</p>

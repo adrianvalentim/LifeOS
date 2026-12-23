@@ -45,12 +45,11 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 }
 .mast-tools { grid-area: tools; justify-self: end; display: flex; align-items: center; gap: 6px; min-width: 0; padding-bottom: 4px; }
 .mast-search {
-  display: inline-flex; align-items: center; gap: 7px; height: 27px; padding: 0 6px 0 8px;
-  border: 1px solid var(--rule-2); border-radius: var(--r-1); color: var(--ink-3); font-size: 12.5px;
+  display: inline-flex; align-items: center; gap: 7px; height: 27px; padding: 0 6px;
+  border: 1px solid var(--rule-2); border-radius: var(--r-1); color: var(--ink-3);
   transition: border-color 0.12s, color 0.12s;
 }
 .mast-search:hover { border-color: var(--ink); color: var(--ink); }
-.mast-search span { padding-right: 18px; }
 .mast-new .icon { margin-left: -2px; }
 .mast-focus {
   display: inline-flex; align-items: center; gap: 7px; height: 27px; padding: 0 6px 0 9px;
@@ -112,7 +111,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .app.is-condensed .mast-title { padding: 0 22px 0 0; font-size: 25px; }
 .app.is-condensed .sections-row { margin-top: 0; border-top: 0; height: 46px; }
 .app.is-condensed .mast-tools { padding: 0 0 0 12px; }
-.app.is-condensed :is(.mast-search span, .mast-search kbd, .mast-focus span, .mast-focus kbd, .mast-timer-main span) { display: none; }
+.app.is-condensed :is(.mast-focus span, .mast-focus kbd, .mast-timer-main span) { display: none; }
 .app.is-condensed .mast-search { padding: 0 6px; }
 
 
@@ -312,7 +311,6 @@ body.is-resizing { cursor: col-resize; user-select: none; }
   .mast-issue { display: none; }
 }
 @media (max-width: 980px) {
-  .mast-search span, .mast-search kbd { display: none; }
   .mast-search { padding: 0 6px; }
   .mast-focus span, .mast-focus kbd { display: none; }
   .mast-timer-main span { display: none; }
