@@ -73,6 +73,8 @@ export function buildOverview(state) {
     },
     nebula: {
       ...state.nebula.summary,
+      now: state.nebula.ideas.filter((idea) => idea.shelf === 'now').map((idea) => ({ id: idea.id, title: idea.title, firstStep: idea.firstStep || null }))[0] || null,
+      next: state.nebula.shelves.next.map((ideaId) => state.nebula.ideas.find((idea) => idea.id === ideaId).title),
       calling: state.nebula.ideas.filter((idea) => idea.calling || idea.waiting).slice(0, 8).map((idea) => ({ id: idea.id, title: idea.title, calling: idea.calling, waitingSignals: idea.waiting })),
     },
     challenge: state.challenge ? { text: state.challenge.text, progress: state.challenge.progress, target: state.challenge.target, daysLeft: state.challenge.daysLeft } : null,
@@ -152,7 +154,7 @@ export function searchState(state, { query, kinds, includeClosed = false, limit 
   if (allow('nebula')) for (const idea of state.nebula.ideas) {
     if (!includeClosed && idea.state !== 'open') continue;
     const value = score(idea.title, idea.area, idea.why, idea.moment, idea.note.slice(0, 4000));
-    if (value) matches.push({ kind: 'nebula', id: idea.id, title: idea.title, subtitle: idea.area || idea.phase, score: value });
+    if (value) matches.push({ kind: 'nebula', id: idea.id, title: idea.title, subtitle: idea.area || idea.shelf || 'Nebula', score: value });
   }
   if (allow('milestone')) for (const milestone of state.milestones || []) {
     const value = score(milestone.text);

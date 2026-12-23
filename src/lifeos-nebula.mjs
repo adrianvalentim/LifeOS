@@ -13,7 +13,7 @@ import {
   resolveNow,
 } from './lifeos-data.mjs';
 import { insertProject } from './lifeos-manage.mjs';
-import { MAX_SIGNALS, NEBULA_FIELDS, nebulaFields, signalFields } from '../public/nebula-model.js';
+import { MAX_SIGNALS, NEBULA_FIELDS, nebulaFields, placeMoves, signalFields } from '../public/nebula-model.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -38,9 +38,13 @@ async function transact(input, storePath, mutator) {
 function newIdea(store, input, now) {
   const timestamp = now.toISOString();
   const fields = nebulaFields(input);
-  const idea = { id: input.id || randomUUID(), ...fields, area: sameArea(store, fields.area), state: 'open', launched: null, signals: [], createdAt: timestamp, updatedAt: timestamp, visitedAt: timestamp };
+  const idea = { id: input.id || randomUUID(), ...fields, area: sameArea(store, fields.area), shelf: null, order: 0, state: 'open', launched: null, signals: [], createdAt: timestamp, updatedAt: timestamp, visitedAt: timestamp };
   store.nebula.ideas.push(idea);
+  if (input.shelf) applyPlace(store, idea.id, input.shelf);
   return idea;
+}
+function applyPlace(store, id, shelf, position) {
+  for (const { id: moved, ...place } of placeMoves(store.nebula.ideas, id, shelf, position)) Object.assign(requireIdea(store, moved), place);
 }
 
 export const captureNebulaIdea = (input, storePath = DEFAULT_STORE_PATH) => transact(input, storePath, (store, now) => {
@@ -61,10 +65,24 @@ export const updateNebulaIdea = (input, storePath = DEFAULT_STORE_PATH) => trans
   return { idea };
 });
 
+// Priority is a place. Moving one idea makes room for it in the same write.
+export const placeNebulaIdea = (input, storePath = DEFAULT_STORE_PATH) => transact(input, storePath, (store, now) => {
+  const idea = requireIdea(store, input.ideaId);
+  if (idea.state === 'launched') throw new Error('This idea was already launched.');
+  if (input.beforeIdeaId) requireIdea(store, input.beforeIdeaId);
+  const before = new Map(store.nebula.ideas.map((item) => [item.id, item.shelf]));
+  applyPlace(store, idea.id, input.shelf, { beforeId: input.beforeIdeaId, at: input.at });
+  idea.state = 'open';
+  idea.visitedAt = now.toISOString();
+  const madeRoom = store.nebula.ideas.filter((item) => item !== idea && item.shelf !== before.get(item.id)).map((item) => ({ id: item.id, title: item.title, shelf: item.shelf }));
+  return { idea, madeRoom };
+});
+
 export const restNebulaIdea = (input, storePath = DEFAULT_STORE_PATH) => transact(input, storePath, (store, now) => {
   const idea = requireIdea(store, input.ideaId);
   if (idea.state === 'launched') throw new Error('This idea was already launched.');
   idea.state = input.resting === false ? 'open' : 'resting';
+  idea.shelf = null; // brought back, it is weighed again
   touch(idea, now);
   return { idea };
 });
@@ -129,6 +147,7 @@ export const launchNebulaIdea = (input, storePath = DEFAULT_STORE_PATH) => trans
     record = insertTask(store, { title, notes: shorten([story, idea.firstStep.trim()].filter(Boolean).join('\n\n'), 4000) }, now);
   } else throw new Error('Choose project, video or task.');
   idea.state = 'launched';
+  idea.shelf = null;
   idea.launched = { kind: input.to, id: record.id, at: now.toISOString() };
   touch(idea, now);
   return { idea, launched: { kind: input.to, id: record.id, title: record.title || record.name } };

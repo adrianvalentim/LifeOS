@@ -14,7 +14,7 @@ const defaults = () => ({
   projects: { view: 'list', focus: 'all', sort: 'health', collapsedGroups: {} },
   reading: { view: 'board', status: 'all', tag: 'all', sort: { key: 'status', dir: 'asc' } },
   creation: { view: 'board', type: 'all', status: 'all', sort: 'manual', split: true },
-  nebula: { view: 'sky', area: 'all', edition: 'night' },
+  nebula: { area: 'all' },
   insights: { range: 'week' },
   recent: [],
 });

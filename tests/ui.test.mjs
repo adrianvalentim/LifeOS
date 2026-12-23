@@ -230,33 +230,34 @@ test('Creation renders five workflow lanes, the editor, and Markdown formatting 
   assert.equal(bold.value, 'make **this** bold');
 });
 
-test('Nebula renders its desk, list, one idea and the agent context', () => {
-  const idea = (id, extra) => ({ id, title: id, note: '', area: null, why: '', moment: '', momentDate: null, firstStep: '', gravity: null, effort: null, state: 'open', launched: null, signals: [], createdAt: NOW, updatedAt: NOW, visitedAt: NOW, ...extra });
+test('Nebula shows one idea for Now, the rest in order, one idea and the agent context', () => {
+  const idea = (id, extra) => ({ id, title: id, note: '', area: null, why: '', moment: '', momentDate: null, firstStep: '', shelf: null, order: 0, state: 'open', launched: null, signals: [], createdAt: NOW, updatedAt: NOW, visitedAt: NOW, ...extra });
   const next = state((copy) => {
     copy.nebula = { ideas: [
-      idea('Repair café', { area: 'life', gravity: 80, effort: 20, moment: 'A room frees up', signals: [{ id: 's1', kind: 'opportunity', text: 'The library lends its hall', url: 'https://example.com/hall', from: 'Codex', createdAt: NOW, verdict: null, answer: '' }] }),
+      idea('Repair café', { shelf: 'now', order: 1, area: 'life', moment: 'A room frees up', firstStep: 'Ask the library', signals: [{ id: 's1', kind: 'opportunity', text: 'The library lends its hall', url: 'https://example.com/hall', from: 'Codex', createdAt: NOW, verdict: null, answer: '' }] }),
+      idea('Paper observatory', { shelf: 'next', order: 1 }),
+      idea('Learn to sail', { shelf: 'someday', order: 1 }),
       idea('Loose thought'),
       idea('Old plan', { state: 'resting' }),
     ] };
   });
-  store.prefs.nebula = { view: 'sky', area: 'all', edition: 'night' };
+  store.prefs.nebula = { area: 'all' };
   mount(next, { section: 'nebula' });
-  const sky = render(nebulaScreen);
-  assert.match(sky, /class="dust"[\s\S]*Loose thought/, 'an unplaced idea waits in the dust');
-  assert.match(sky, /The library lends its hall/);
-  assert.match(sky, /An opening from Codex/);
-  assert.match(sky, /One question/);
-  assert.doesNotMatch(sky, /Old plan/);
-  store.prefs.nebula.view = 'list';
-  assert.match(render(nebulaScreen), /Resting[\s\S]*Old plan/);
+  const page = render(nebulaScreen);
+  assert.match(page, /class="now"[\s\S]*Repair café[\s\S]*Codex: The library lends its hall[\s\S]*Ask the library/);
+  assert.match(page, /class="row-rank">2<[\s\S]*Paper observatory/);
+  assert.match(page, /1 idea to place[\s\S]*Loose thought/);
+  assert.match(page, /Someday[\s\S]*Learn to sail/);
+  assert.match(page, /1 let go[\s\S]*Old plan/);
   mount(next, { section: 'nebula', id: 'Repair café' });
   const panel = render(nebulaScreen);
   assert.match(panel, /data-nebula-field="moment"[^>]*>A room frees up</);
-  assert.match(panel, /Forming, 2 of 4/);
+  assert.match(panel, /aria-pressed="true"[^>]*data-shelf-to="now"/);
   assert.match(JSON.stringify(contextFor('nebula', 'Repair café')), /A room frees up/);
   mount(next, { section: 'nebula', id: 'gone' });
   assert.match(render(nebulaScreen), /That idea is not here/);
-  store.prefs.nebula.view = 'sky';
+  mount(state(), { section: 'nebula' });
+  assert.match(render(nebulaScreen), /Write down every idea/);
 });
 
 test('Today, Insights, Almanac and every Settings page render from derived state', () => {

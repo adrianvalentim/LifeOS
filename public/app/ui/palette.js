@@ -88,7 +88,7 @@ function entityResults(query) {
     add({ group: 'Videos', kind: 'idea', id: idea.id, label: idea.title, sub: `${idea.type === 'long_video' ? 'Long video' : idea.type === 'short' ? 'Short' : idea.type} · ${IDEA_STATUS[idea.status]}`, icon: 'creation', run: () => act.openIdea(idea.id), menu: (anchor) => ideaMenu(idea.id, anchor) }, idea.title);
   }
   for (const idea of s.nebula.ideas) {
-    add({ group: 'Nebula', kind: 'nebula', id: idea.id, label: idea.title, sub: idea.area || idea.phase, icon: 'nebula', boost: idea.state === 'open' ? 0 : -40, run: () => act.openNebula(idea.id) }, idea.title, idea.area);
+    add({ group: 'Nebula', kind: 'nebula', id: idea.id, label: idea.title, sub: idea.area || (idea.state === 'open' ? idea.shelf || 'unsorted' : idea.state), icon: 'nebula', boost: idea.state === 'open' ? 0 : -40, run: () => act.openNebula(idea.id) }, idea.title, idea.area);
   }
   for (const view of s.workspace.views) {
     add({ group: 'Views', kind: 'view', id: view.id, label: view.name, sub: 'Saved task view', icon: view.icon || 'list', run: () => navigate(`/tasks?list=view:${encodeURIComponent(view.id)}`) }, view.name);

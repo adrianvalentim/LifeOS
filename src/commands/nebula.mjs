@@ -5,10 +5,10 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { normalizeText } from '../lifeos-data.mjs';
 import {
-  adoptVideoIdea, answerNebulaSignal, captureNebulaIdea, deleteNebulaIdea, launchNebulaIdea,
+  adoptVideoIdea, answerNebulaSignal, captureNebulaIdea, deleteNebulaIdea, launchNebulaIdea, placeNebulaIdea,
   restNebulaIdea, signalNebulaIdea, updateNebulaIdea, visitNebulaIdea,
 } from '../lifeos-nebula.mjs';
-import { LAUNCH_TARGETS, SIGNAL_KINDS } from '../../public/nebula-model.js';
+import { LAUNCH_TARGETS, SHELVES, SIGNAL_KINDS } from '../../public/nebula-model.js';
 import { CommandError, defineCommand } from './registry.mjs';
 import { date, derivedState, id, quote, requireByTitle, resolveIdeaId, storeReader, titleOf } from './shared.mjs';
 
@@ -16,8 +16,8 @@ const ref = {
   ideaId: id.optional().describe('Exact Nebula idea ID (preferred).'),
   idea: z.string().trim().min(1).max(300).optional().describe('Idea title when the ID is unknown.'),
 };
-const phase = z.enum(['dust', 'forming', 'ready', 'resting', 'launched']);
-const degree = z.number().min(0).max(100).nullable();
+const shelf = z.enum(SHELVES);
+const SHELF_LABELS = { now: 'Now', next: 'Next', later: 'Later', someday: 'Someday' };
 const fields = {
   note: z.string().max(200000).optional().describe('Free Markdown notes.'),
   area: z.string().trim().max(40).nullable().optional().describe('Part of life it belongs to, e.g. "business", "channel", "life". Reuse an existing area when one fits.'),
@@ -25,8 +25,6 @@ const fields = {
   moment: z.string().max(2000).optional().describe('What would have to be true for this to be its moment, e.g. "a grant for science outreach opens". This is what agents watch for.'),
   momentDate: date.nullable().optional().describe('A date to bring it back, when its moment is a date.'),
   firstStep: z.string().max(1000).optional().describe('The smallest first step.'),
-  gravity: degree.optional().describe('How hard it pulls the person, 0 (faint) to 100 (cannot stop thinking about it). It is their feeling: set it only when they told you.'),
-  effort: degree.optional().describe('How big it is, 0 to 100: about 5 is a day, 25 a week or two, 50 a season, 75 a year, 100 several years.'),
 };
 
 async function resolve(input, ctx) {
@@ -37,8 +35,8 @@ async function resolve(input, ctx) {
 }
 const signalView = (signal) => ({ id: signal.id, kind: signal.kind, text: signal.text, url: signal.url, from: signal.from, at: signal.createdAt, verdict: signal.verdict, answer: signal.answer || null });
 export const nebulaSummary = (idea) => ({
-  id: idea.id, title: idea.title, area: idea.area, phase: idea.phase, missing: idea.missing,
-  gravity: idea.gravity, effort: idea.effort, moment: idea.moment || null, momentDate: idea.momentDate,
+  id: idea.id, title: idea.title, area: idea.area, place: idea.state === 'open' ? idea.shelf || 'unsorted' : idea.state, rank: idea.rank,
+  firstStep: idea.firstStep || null, moment: idea.moment || null, momentDate: idea.momentDate, missing: idea.missing,
   calling: idea.calling, waitingSignals: idea.waiting, quietDays: idea.quietDays, launched: idea.launched,
 });
 
@@ -46,18 +44,20 @@ defineCommand({
   name: 'nebula.list',
   title: 'List Nebula ideas',
   kind: 'read',
-  description: 'Ideas the person might act on some day (businesses, tools, life plans), before they are projects. Each has a derived phase: dust (just captured), forming, ready (why, place, moment and first step all known), resting or launched. Resting and launched are left out unless asked for. Video ideas live in creation.list.',
-  keywords: ['ideas', 'someday'],
-  input: z.object({ phase: phase.optional(), area: z.string().optional(), query: z.string().optional() }),
+  description: 'Ideas the person might act on (businesses, tools, life plans), in priority order. place is their priority: now (the one), next (three at most), later (ranked), someday (nice, no pressure) or unsorted (not decided yet). rank counts from 1, the most important. Let-go (resting) and launched ideas are left out unless asked for. Video ideas live in creation.list.',
+  keywords: ['ideas', 'someday', 'priority'],
+  input: z.object({ place: z.enum([...SHELVES, 'unsorted', 'resting', 'launched']).optional(), area: z.string().optional(), query: z.string().optional() }),
   run: async (input, ctx) => {
     const { nebula } = await derivedState(ctx);
     const needle = normalizeText(input.query || '');
+    const byId = new Map(nebula.ideas.map((idea) => [idea.id, idea]));
+    const ordered = [...['now', 'next', 'later', 'someday', 'fresh'].flatMap((name) => nebula.shelves[name].map((ideaId) => byId.get(ideaId))), ...nebula.ideas.filter((idea) => idea.state !== 'open')];
     return {
-      ideas: nebula.ideas
-        .filter((idea) => (input.phase ? idea.phase === input.phase : idea.state === 'open')
-          && (!input.area || normalizeText(idea.area) === normalizeText(input.area))
+      ideas: ordered
+        .filter((idea) => (!input.area || normalizeText(idea.area) === normalizeText(input.area))
           && (!needle || normalizeText(`${idea.title} ${idea.why} ${idea.moment} ${idea.note}`).includes(needle)))
-        .map(nebulaSummary),
+        .map(nebulaSummary)
+        .filter((idea) => (input.place ? idea.place === input.place : !['resting', 'launched'].includes(idea.place))),
       areas: nebula.areas,
       summary: nebula.summary,
     };
@@ -83,19 +83,19 @@ defineCommand({
   name: 'nebula.watch',
   title: 'What to watch for',
   kind: 'read',
-  description: 'For proactive agents. Returns each open idea with the moment it is waiting for, what was already found, and what the person answered, plus their active projects for context. Check it against what you can see (calendar, email, the web), and when something real matches, leave it with nebula.signal. Do not repeat finds, and do not signal unless it would change what the person does.',
+  description: 'For proactive agents. Returns each open idea, most important first, with the moment it is waiting for, what was already found, and what the person answered, plus their active projects for context. Check it against what you can see (calendar, email, the web), and when something real matches, leave it with nebula.signal. Do not repeat finds, and do not signal unless it would change what the person does.',
   keywords: ['opportunity', 'proactive', 'trigger'],
   run: async (_input, ctx) => {
     const state = await derivedState(ctx);
-    const order = new Map(state.nebula.next.map((item, index) => [item.id, index]));
+    const important = (idea) => idea.rank ?? (idea.shelf === 'someday' ? 9999 : 999);
     return {
       today: state.meta.today,
       watching: state.nebula.ideas
         .filter((idea) => idea.state === 'open')
-        .sort((a, b) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999))
+        .sort((a, b) => important(a) - important(b))
         .map((idea) => ({
-          id: idea.id, title: idea.title, area: idea.area, why: idea.why || null, moment: idea.moment || null, momentDate: idea.momentDate,
-          firstStep: idea.firstStep || null, gravity: idea.gravity, effort: idea.effort, missing: idea.missing, signals: idea.signals.map(signalView),
+          id: idea.id, title: idea.title, place: idea.shelf || 'unsorted', rank: idea.rank, area: idea.area, why: idea.why || null, moment: idea.moment || null, momentDate: idea.momentDate,
+          firstStep: idea.firstStep || null, missing: idea.missing, signals: idea.signals.map(signalView),
         })),
       busyWith: state.projects.filter((project) => ['next_up', 'doing'].includes(project.status)).map((project) => ({ name: project.name, status: project.status, deadline: project.deadline, plannedHours: project.plannedHours })),
     };
@@ -104,19 +104,22 @@ defineCommand({
 
 defineCommand({
   name: 'nebula.next',
-  title: 'Which idea next',
+  title: 'What to do now',
   kind: 'read',
-  description: 'The ideas to begin next, ranked by pull, size, how thought-through they are and whether their moment has come, each with reasons, plus the one question worth asking the person now. Save the answer with nebula.update.',
-  keywords: ['decide', 'what next'],
-  input: z.object({ limit: z.number().int().min(1).max(20).optional() }),
-  run: async (input, ctx) => {
+  description: 'The short answer to "what should I be doing?": the one idea chosen for Now, the three at most that are Next, and the single most useful move from here (sort new ideas, choose a Now, name its first step, or begin). Offer that one move, not a menu.',
+  keywords: ['decide', 'what next', 'priority'],
+  run: async (_input, ctx) => {
     const { nebula } = await derivedState(ctx);
     const byId = new Map(nebula.ideas.map((idea) => [idea.id, idea]));
-    const question = nebula.questions[0];
-    return {
-      next: nebula.next.slice(0, input.limit || 5).map((item) => ({ ...nebulaSummary(byId.get(item.id)), reasons: item.reasons })),
-      question: question ? { ideaId: question.ideaId, idea: byId.get(question.ideaId).title, piece: question.piece, text: question.text } : null,
-    };
+    const pick = (name) => nebula.shelves[name].map((ideaId) => nebulaSummary(byId.get(ideaId)));
+    const [now] = pick('now');
+    const unsorted = nebula.summary.unsorted;
+    const move = now
+      ? (now.firstStep ? { do: 'begin', text: `Begin “${now.title}”: ${now.firstStep}` } : { do: 'first_step', text: `Name the smallest first step of “${now.title}”, an hour or less.` })
+      : nebula.summary.next || nebula.summary.later ? { do: 'choose', text: 'Choose one idea for Now. Compare two at a time and keep the winner.' }
+        : unsorted ? { do: 'sort', text: `Place the ${unsorted} new ideas: soon, later, or just nice.` }
+          : { do: 'capture', text: 'Write down an idea.' };
+    return { now: now || null, next: pick('next'), unsorted, move };
   },
 });
 
@@ -126,7 +129,7 @@ defineCommand({
   kind: 'write',
   description: 'Drop an idea into Nebula. Only the title is needed. Add other fields only when the person said them, in their own words and language.',
   keywords: ['idea', 'someday', 'business', 'add'],
-  input: z.object({ title: z.string().trim().min(1).max(300), ...fields, id: z.string().uuid().optional() }),
+  input: z.object({ title: z.string().trim().min(1).max(300), ...fields, shelf: shelf.optional().describe('Its priority, only when the person gave one. Otherwise it waits unsorted.'), id: z.string().uuid().optional() }),
   label: (result) => `Added ${quote(titleOf(result))} to Nebula`,
   run: async (input, ctx) => captureNebulaIdea({ ...input, id: input.id || randomUUID() }, ctx.storePath),
 });
@@ -137,15 +140,23 @@ defineCommand({
   kind: 'write',
   description: 'Fill in or change any part of a Nebula idea. Fields you leave out stay as they are.',
   input: z.object({ ...ref, title: z.string().trim().min(1).max(300).optional(), ...fields }),
-  label: (result, input) => {
-    const keys = Object.keys(input).filter((key) => !['ideaId', 'idea'].includes(key));
-    return `${keys.every((key) => ['gravity', 'effort'].includes(key)) ? 'Placed' : 'Shaped'} ${quote(titleOf(result))}`;
-  },
+  label: (result) => `Shaped ${quote(titleOf(result))}`,
   coalesce: (input) => `nebula:${input.ideaId || input.idea}:${Object.keys(input).filter((key) => !['ideaId', 'idea'].includes(key)).sort().join(',')}`,
   run: async (input, ctx) => {
     const { idea: _title, ...patch } = input;
     return updateNebulaIdea({ ...patch, ideaId: await resolve(input, ctx) }, ctx.storePath);
   },
+});
+
+defineCommand({
+  name: 'nebula.place',
+  title: 'Set its priority',
+  kind: 'write',
+  description: 'Move an idea to now, next, later or someday, optionally right before another idea there or at the top. now holds one idea and next three: whoever no longer fits steps down one place, and is returned in madeRoom. Priorities are the person\'s: move ideas when they say so, or propose it first.',
+  keywords: ['priority', 'prioritize', 'reorder', 'important', 'sort'],
+  input: z.object({ ...ref, shelf, beforeIdeaId: id.nullable().optional().describe('Put it right before this idea on that shelf.'), at: z.enum(['top', 'bottom']).optional().describe('Without beforeIdeaId. Defaults to bottom.') }),
+  label: (result, input) => `Moved ${quote(titleOf(result))} to ${SHELF_LABELS[input.shelf]}`,
+  run: async (input, ctx) => placeNebulaIdea({ ...input, ideaId: await resolve(input, ctx) }, ctx.storePath),
 });
 
 defineCommand({
@@ -195,11 +206,11 @@ defineCommand({
 
 defineCommand({
   name: 'nebula.rest',
-  title: 'Rest or wake idea',
+  title: 'Let go or bring back',
   kind: 'write',
-  description: 'Set an idea aside without losing it (resting: true, the default), or bring it back (resting: false).',
+  description: 'Let an idea go without losing it (resting: true, the default), or bring it back to be placed again (resting: false).',
   input: z.object({ ...ref, resting: z.boolean().optional() }),
-  label: (result, input) => (input.resting === false ? `Woke ${quote(titleOf(result))}` : `Let ${quote(titleOf(result))} rest`),
+  label: (result, input) => (input.resting === false ? `Brought back ${quote(titleOf(result))}` : `Let go of ${quote(titleOf(result))}`),
   run: async (input, ctx) => restNebulaIdea({ ...input, ideaId: await resolve(input, ctx) }, ctx.storePath),
 });
 

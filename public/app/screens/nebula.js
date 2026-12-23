@@ -1,317 +1,349 @@
-// Nebula: ideas for a life, before any of them is a project. The sky is a
-// chart to decide with: left to right is how big an idea is, bottom to top how
-// hard it pulls, and a star grows as the idea is thought through. Beside it,
-// one question at a time, what agents found, and what to begin next.
-import { hydrateNebula, PIECES } from '../../nebula-model.js';
+// Nebula: ideas for a life, before any of them is a project. One page, one
+// list, in order: the idea chosen for Now, three at most Next, then Later, then
+// Someday. Nobody is asked to rate anything. Sorting shows one idea at a time,
+// or two and asks which matters more, and the list puts itself in order.
+import { contenders, hydrateNebula, insertAnswer, insertDone, insertIndex, placeMoves, SEATS, SHELVES, startInsert } from '../../nebula-model.js';
 import * as act from '../actions.js';
 import { agentName, attachContext } from '../agent-context.js';
 import { run } from '../api.js';
-import { constellation, paintSky, placeLabels, starGlyph } from '../components/sky.js';
+import { paintSky, starGlyph } from '../components/sky.js';
 import { cx, html, raw } from '../dom.js';
-import { addDays, formatDate, normalize, plural, timeAgo } from '../format.js';
+import { formatDate, normalize, plural, timeAgo } from '../format.js';
 import { icon } from '../icons.js';
 import { navigate } from '../router.js';
 import { lookup, render, setPref, store } from '../store.js';
+import { beginDrag } from '../ui/dnd.js';
 import { openMenu } from '../ui/menu.js';
 import { pickDate } from '../ui/pickers.js';
 import { toast } from '../ui/toast.js';
 
-export const PHASE = { dust: 'Dust', forming: 'Forming', ready: 'Ready to launch', resting: 'Resting', launched: 'Launched' };
-const PIECE_LABELS = { why: 'Why it pulls you', place: 'Where it sits', moment: 'Its moment', step: 'First step' };
+export const SHELF = { now: 'Now', next: 'Next', later: 'Later', someday: 'Someday' };
+const SHELF_NOTES = { next: 'three at most', later: 'they matter, in this order', someday: 'nice to have around, no pressure' };
 const SIGNAL_LABELS = { opportunity: 'An opening', question: 'A question', connection: 'A connection', note: 'A note' };
 const DEFAULT_AREAS = ['business', 'software', 'life'];
-const local = { width: 0, height: 0, skyKey: '', skipped: new Set(), drafts: {}, timers: {}, moved: null, observer: null, dragging: false };
+// What the person is asked about each new idea. Plain words, no scales.
+const CHOICES = [
+  { shelf: 'next', title: 'I want it soon', note: 'In the coming weeks' },
+  { shelf: 'later', title: 'It matters, but not yet', note: 'Worth keeping in order' },
+  { shelf: 'someday', title: 'It is just a nice idea', note: 'No pressure, no order' },
+  { shelf: null, title: 'Let it go', note: 'You can always bring it back' },
+];
+const local = { drafts: {}, timers: {}, flow: null, painted: new WeakMap(), observer: null, focusRow: null };
 
-const prefs = () => (store.prefs.nebula ||= { view: 'sky', area: 'all', edition: 'night' });
+const prefs = () => (store.prefs.nebula ||= { area: 'all' });
 const today = () => store.state.meta.today;
+const nebula = () => store.state.nebula;
 const selectedId = () => (store.ui.route.section === 'nebula' ? store.ui.route.id : null);
-const effortWord = (value) => (value <= 9 ? 'a day or so' : value <= 20 ? 'a week' : value <= 38 ? 'a few weeks' : value <= 60 ? 'a season' : value <= 84 ? 'a year' : 'several years');
-const gravityWord = (value) => (value <= 18 ? 'barely' : value <= 38 ? 'a little' : value <= 60 ? 'steadily' : value <= 82 ? 'hard' : 'relentlessly');
-const toPlate = ({ effort, gravity }) => ({ left: 5 + effort * 0.9, top: 9 + (100 - gravity) * 0.81 });
-const fromPlate = (left, top) => ({
-  effort: Math.round(Math.max(0, Math.min(100, (left - 5) / 0.9))),
-  gravity: Math.round(Math.max(0, Math.min(100, 100 - (top - 9) / 0.81))),
-});
+const ideasOn = (shelf) => nebula().shelves[shelf].map((id) => lookup.nebula(id));
+const seedOf = (id) => ([...id].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 9973, 7)) / 100;
 
 function matches(idea) {
-  const area = prefs().area;
+  const area = nebula().areas.some((item) => item.name === prefs().area) ? prefs().area : 'all';
   const needle = normalize(store.ui.filter);
   return (area === 'all' || idea.area === area) && (!needle || normalize(`${idea.title} ${idea.area || ''} ${idea.why} ${idea.moment} ${idea.note}`).includes(needle));
 }
 
 // ——— Page ——————————————————————————————————————————————————————————————
-function render_() {
-  const { nebula } = store.state;
-  const view = prefs().view;
+function renderPage() {
+  if (local.flow && !flowIsAlive()) local.flow = null;
+  if (local.flow) return renderFlow();
+  const { summary } = nebula();
   const idea = selectedId() ? lookup.nebula(selectedId()) : null;
-  const { summary } = nebula;
   if (selectedId() && !idea) return html`<div class="screen-empty"><h2>That idea is not here</h2><p>It may have been deleted.</p><a class="button" href="/nebula">Back to Nebula</a></div>`;
   return html`<div class="${cx('screen nebula-screen scroll-y', idea && 'has-idea')}">
-    <header class="page-head wide nebula-head">
-      <div class="page-title"><div><h1 class="display-sm">Nebula</h1><p>${summary.open ? html`${plural(summary.open, 'idea')}${summary.ready ? ` · ${summary.ready} ready to launch` : ''}${summary.launched ? ` · ${summary.launched} launched` : ''}` : 'Where ideas gather until one of them ignites'}</p></div></div>
-      <form class="nebula-capture" data-nebula-capture>
-        ${icon('plus', { size: 16 })}<input name="title" placeholder="What if…" maxlength="340" autocomplete="off" aria-label="New idea. Add #area to file it" value="${store.ui.drafts.nebula || ''}" data-quick-input="nebula"><small>#area files it</small><kbd>↵</kbd>
-      </form>
-    </header>
-    <div class="nebula-bar">
-      <div class="chip-row" role="group" aria-label="Areas">
-        ${[{ name: 'all', total: summary.open }, ...nebula.areas].map((area) => html`<button type="button" class="${cx('filter-chip', prefs().area === area.name && 'is-active')}" data-action="nebula-area" data-area="${area.name}">${area.name} <b>${area.total}</b></button>`)}
-      </div>
-      <div class="page-tools">
-        <label class="filter-field">${icon('search', { size: 14 })}<input type="search" placeholder="Find an idea" value="${store.ui.filter}" data-page-filter aria-label="Find an idea"><kbd>/</kbd></label>
-        ${view === 'sky' ? html`<button type="button" class="icon-button small" data-action="nebula-edition" title="${prefs().edition === 'night' ? 'Print the sky on paper' : 'Print the sky at night'}" aria-label="Change the sky’s edition">${icon(prefs().edition === 'night' ? 'sun' : 'moon', { size: 15 })}</button>` : ''}
-        <div class="segmented" role="group" aria-label="Layout">
-          <button type="button" class="${view === 'sky' ? 'is-active' : ''}" data-action="nebula-view" data-view="sky">Sky</button>
-          <button type="button" class="${view === 'list' ? 'is-active' : ''}" data-action="nebula-view" data-view="list">List</button>
-        </div>
-      </div>
-    </div>
     <div class="nebula-body">
-      <section class="nebula-main">${view === 'sky' ? renderSky(nebula) : renderList(nebula)}</section>
-      <aside class="nebula-panel" data-key="${idea ? `panel-${idea.id}` : 'panel'}">${idea ? renderIdea(idea) : renderDesk(nebula)}</aside>
+      <section class="nebula-main">
+        <header class="nebula-head">
+          <h1 class="display-sm">Nebula</h1>
+          <form class="nebula-capture" data-nebula-capture>
+            ${icon('plus', { size: 16 })}<input name="title" placeholder="A new idea…" maxlength="340" autocomplete="off" aria-label="New idea. Add #area to file it" value="${store.ui.drafts.nebula || ''}" data-quick-input="nebula"><small>#area files it</small><kbd>↵</kbd>
+          </form>
+        </header>
+        ${summary.open ? renderNow() : html`<p class="nebula-empty">Write down every idea you are carrying, one per line. Then Nebula asks you a few short questions and tells you which one to begin.</p>`}
+        ${summary.now + summary.next ? renderShelf('next') : ''}
+        ${renderFresh()}
+        ${summary.open > 7 || store.ui.filter ? renderTools() : ''}
+        ${summary.now + summary.next ? '' : renderShelf('next')}
+        ${renderShelf('later')}
+        ${renderShelf('someday')}
+        ${renderClosed()}
+      </section>
+      ${idea ? html`<aside class="nebula-panel" data-key="panel-${idea.id}">${renderIdea(idea)}</aside>` : ''}
     </div>
   </div>`;
 }
 
-// ——— The sky ———————————————————————————————————————————————————————————
-function plateStars(nebula) {
-  return nebula.ideas.filter((idea) => idea.state === 'open' && idea.pieces.place).map((idea) => {
-    const { left, top } = toPlate(idea);
-    const text = idea.title.length > 42 ? `${idea.title.slice(0, 40).trimEnd()}…` : idea.title;
-    return { idea, id: idea.id, left, top, x: left / 100 * local.width, y: top / 100 * local.height, mass: idea.gravity / 100, text, dim: !matches(idea) };
-  });
+function renderTools() {
+  const { areas, summary } = nebula();
+  return html`<div class="nebula-tools">
+    <div class="chip-row" role="group" aria-label="Areas">${areas.length > 1 ? [{ name: 'all', total: summary.open }, ...areas].map((area) => html`<button type="button" class="${cx('filter-chip', prefs().area === area.name && 'is-active')}" data-action="nebula-area" data-area="${area.name}">${area.name} <b>${area.total}</b></button>`) : ''}</div>
+    <label class="filter-field">${icon('search', { size: 14 })}<input type="search" placeholder="Find an idea" value="${store.ui.filter}" data-page-filter aria-label="Find an idea"><kbd>/</kbd></label>
+  </div>`;
 }
 
-function renderSky(nebula) {
-  const stars = local.width ? plateStars(nebula) : [];
-  const dust = nebula.ideas.filter((idea) => idea.state === 'open' && !idea.pieces.place && matches(idea)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const sides = placeLabels(stars.filter((star) => !star.dim), local.width, local.height);
-  const groups = nebula.areas.map((area) => ({ name: area.name, stars: stars.filter((star) => star.idea.area === area.name) })).filter((group) => group.stars.length > 1);
-  const chosen = selectedId();
-  return html`<div class="${cx('sky', `is-${prefs().edition}`)}" data-sky>
-      <canvas class="sky-dust" data-morph-ignore aria-hidden="true"></canvas>
-      <svg class="sky-lines" width="${local.width}" height="${local.height}" aria-hidden="true">
-        ${groups.map((group) => html`<g class="${cx(prefs().area === group.name && 'is-lit', prefs().area !== 'all' && prefs().area !== group.name && 'is-dim')}">${constellation(group.stars).map(({ from, to, length }) => {
-          const gap = Math.min(13, length / 3); const ux = (to.x - from.x) / (length || 1); const uy = (to.y - from.y) / (length || 1);
-          return raw(`<line x1="${(from.x + ux * gap).toFixed(1)}" y1="${(from.y + uy * gap).toFixed(1)}" x2="${(to.x - ux * gap).toFixed(1)}" y2="${(to.y - uy * gap).toFixed(1)}"/>`);
-        })}</g>`)}
-      </svg>
-      <span class="sky-axis is-top">pulls hard</span><span class="sky-axis is-bottom">pulls faintly</span>
-      <ol class="sky-scale" aria-hidden="true">${[[4, 'a day'], [15, 'a week'], [30, 'weeks'], [50, 'a season'], [74, 'a year'], [97, 'years']].map(([at, label]) => html`<li style="left:${5 + at * 0.9}%">${label}</li>`)}</ol>
-      ${stars.map((star) => html`<a class="${cx('star', `phase-${star.idea.phase}`, `label-${sides.get(star.id) || 'right'}`, sides.get(`${star.id}:quiet`) && 'is-quiet', star.dim && 'is-dim', chosen === star.id && 'is-chosen', (star.idea.waiting || star.idea.calling) && 'is-calling', star.idea.quietDays > 45 && 'is-cool')}" href="/nebula/${encodeURIComponent(star.id)}" draggable="false" data-star="${star.id}" data-key="star-${star.id}" style="left:${star.left.toFixed(2)}%;top:${star.top.toFixed(2)}%" aria-label="${star.idea.title}. ${PHASE[star.idea.phase]}">${raw(starGlyph(star.idea.formed))}<span>${star.text}</span></a>`)}
-      ${!stars.length && local.width ? html`<p class="sky-empty">${dust.length ? 'Drag an idea up from the dust. High if it pulls you, left if it is small.' : 'An empty sky. Write the first idea above.'}</p>` : ''}
-    </div>
-    ${dust.length ? html`<div class="dust"><p class="label">Dust <span>drag one into the sky to place it</span></p><div class="dust-specks">${dust.map((idea) => html`<a class="${cx('speck', chosen === idea.id && 'is-chosen', idea.waiting && 'is-calling')}" href="/nebula/${encodeURIComponent(idea.id)}" draggable="false" data-star="${idea.id}" data-key="speck-${idea.id}"><i></i>${idea.title}</a>`)}</div></div>` : ''}`;
+const plate = (seed, body, extra = '') => html`<canvas class="plate-sky" data-plate="${seed}" data-morph-ignore aria-hidden="true"></canvas>${body}${extra}`;
+
+function renderNow() {
+  const [idea] = ideasOn('now');
+  if (!idea) {
+    const pool = contenders(nebula().ideas);
+    return html`<section class="now is-open" data-key="now-open" data-shelf="now">${plate(3, html`<div class="now-words">
+      <h2 class="label">Now</h2>
+      <p class="now-title">${pool.length ? 'Which one is it?' : 'Nothing here yet'}</p>
+      <p class="now-why">${pool.length > 1 ? `${pool.length === 2 ? 'One short question' : 'Two or three short questions'} and you will know.` : pool.length ? 'There is only one candidate.' : 'Sort your new ideas first. It takes a moment each.'}</p>
+      <div class="now-actions">${pool.length ? html`<button type="button" class="plate-button" data-action="nebula-choose">${pool.length > 1 ? 'Help me choose' : `Choose “${pool[0].title}”`}</button>` : html`<button type="button" class="plate-button" data-action="nebula-sort">Sort my ideas</button>`}</div>
+    </div>`)}</section>`;
+  }
+  return html`<section class="now" data-key="now-${idea.id}" data-shelf="now">${plate(seedOf(idea.id), html`<div class="now-words">
+      <h2 class="label">Now</h2>
+      <a class="now-title" href="/nebula/${encodeURIComponent(idea.id)}">${idea.title}</a>
+      ${idea.why.trim() ? html`<p class="now-why">${idea.why}</p>` : ''}
+      ${renderFind(idea)}
+      <label class="now-step"><span>First step</span><textarea rows="1" maxlength="1000" placeholder="The smallest one, an hour or less" data-nebula-field="firstStep" data-id="${idea.id}">${fieldValue(idea, 'firstStep')}</textarea></label>
+      <div class="now-actions"><button type="button" class="plate-button" data-action="nebula-launch" data-id="${idea.id}" aria-haspopup="menu">Begin</button><button type="button" class="plate-link" data-action="nebula-think" data-id="${idea.id}">Think with ${agentName()}</button>${contenders(nebula().ideas).length > 1 ? html`<button type="button" class="plate-link" data-action="nebula-choose">Choose again</button>` : ''}</div>
+    </div>`, html`<span class="now-star">${raw(starGlyph(idea.formed + 1, { size: 74 }))}</span>`)}</section>`;
+}
+
+// What an agent found, or a date that came, said in one line where the idea is.
+function renderFind(idea) {
+  const signal = idea.signals.filter((item) => !item.verdict).at(-1);
+  if (signal) return html`<p class="find">${signal.from}: ${signal.text}</p>`;
+  if (idea.calling === 'date') return html`<p class="find">You wanted this back on ${formatDate(idea.momentDate, { today: today() })}${idea.moment.trim() ? `: ${idea.moment}` : ''}</p>`;
+  return '';
+}
+
+function renderFresh() {
+  const fresh = ideasOn('fresh');
+  if (!fresh.length) return '';
+  return html`<section class="shelf is-fresh" data-key="shelf-fresh">
+    <header><h2 class="label">New</h2><span>${plural(fresh.length, 'idea')} to place</span>${fresh.length > 1 ? html`<button type="button" class="button small is-primary" data-action="nebula-sort">Sort them one by one</button>` : ''}</header>
+    <ol>${fresh.slice(0, 6).map((idea) => html`<li class="${cx('idea-row', selectedId() === idea.id && 'is-chosen')}" data-key="row-${idea.id}" data-draggable="nebula" data-idea-id="${idea.id}">
+      <i class="row-rank" aria-hidden="true">·</i><a href="/nebula/${encodeURIComponent(idea.id)}" draggable="false" data-row>${idea.title}${renderFind(idea)}</a>
+      <span class="row-place">${['next', 'later', 'someday'].map((shelf) => html`<button type="button" class="button tiny" data-action="nebula-place" data-id="${idea.id}" data-shelf-to="${shelf}">${SHELF[shelf]}</button>`)}</span>
+    </li>`)}</ol>
+    ${fresh.length > 6 ? html`<p class="shelf-more">and ${fresh.length - 6} more</p>` : ''}
+  </section>`;
+}
+
+function renderShelf(shelf) {
+  const all = ideasOn(shelf);
+  const ideas = all.filter(matches);
+  if (!nebula().summary.open || (!all.length && shelf === 'someday')) return '';
+  return html`<section class="${cx('shelf', `is-${shelf}`)}" data-key="shelf-${shelf}" data-shelf="${shelf}">
+    <header><h2 class="label">${SHELF[shelf]}</h2><span>${SHELF_NOTES[shelf]}</span></header>
+    <ol>${ideas.map((idea) => html`<li class="${cx('idea-row', selectedId() === idea.id && 'is-chosen')}" data-key="row-${idea.id}" data-draggable="nebula" data-idea-id="${idea.id}">
+      <i class="row-rank">${idea.rank || ''}</i>
+      <a href="/nebula/${encodeURIComponent(idea.id)}" draggable="false" data-row aria-label="${idea.rank ? `${idea.rank}. ` : ''}${idea.title}">${idea.title}${renderFind(idea)}</a>
+      <span class="row-area">${idea.area || ''}</span>
+      <button type="button" class="icon-button small row-move" data-action="nebula-move" data-id="${idea.id}" aria-label="Move ${idea.title}" aria-haspopup="menu">${icon('more', { size: 15 })}</button>
+    </li>`)}</ol>
+    ${ideas.length ? '' : html`<p class="shelf-more">${all.length ? 'None that match' : shelf === 'next' ? 'Free seats. Drag an idea here, or sort the new ones.' : 'Nothing waiting'}</p>`}
+  </section>`;
+}
+
+function renderClosed() {
+  const closed = nebula().ideas.filter((idea) => idea.state !== 'open' && matches(idea)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  if (!closed.length) return '';
+  const begun = closed.filter((idea) => idea.state === 'launched').length;
+  return html`<details class="shelf is-closed" data-keep-open data-key="shelf-closed"><summary class="label">${[begun && `${begun} begun`, closed.length - begun && `${closed.length - begun} let go`].filter(Boolean).join(', ')}</summary>
+    <ol>${closed.map((idea) => html`<li class="${cx('idea-row', selectedId() === idea.id && 'is-chosen')}" data-key="row-${idea.id}"><i class="row-rank"></i><a href="/nebula/${encodeURIComponent(idea.id)}" data-row>${idea.title}</a><span class="row-area">${idea.state === 'launched' ? `now a ${idea.launched.kind}` : ''}</span>${idea.state === 'resting' ? html`<button type="button" class="button tiny" data-action="nebula-wake" data-id="${idea.id}">Bring back</button>` : ''}</li>`)}</ol>
+  </details>`;
 }
 
 export function mount() {
-  const plate = document.querySelector('[data-sky]');
-  if (plate) {
-    if (local.observed !== plate) {
-      local.observer?.disconnect();
-      local.observer = new ResizeObserver(() => measure(plate));
-      local.observer.observe(plate);
-      local.observed = plate;
-      local.skyKey = '';
-    }
-    measure(plate);
-    const stars = plateStars(store.state.nebula);
-    const key = JSON.stringify([local.width, local.height, prefs().edition, stars.map((star) => [star.idea.effort, star.idea.gravity])]);
-    if (local.width && key !== local.skyKey && !local.dragging) {
-      local.skyKey = key;
-      paintSky(plate.querySelector('canvas'), { stars, width: local.width, height: local.height, edition: prefs().edition });
-    }
-  }
+  local.observer ||= new ResizeObserver((entries) => { for (const entry of entries) paint(entry.target); });
+  for (const canvas of document.querySelectorAll('canvas[data-plate]')) { local.observer.observe(canvas); paint(canvas); }
+  if (local.focusRow && document.activeElement === document.body) document.querySelector(`[data-idea-id="${CSS.escape(local.focusRow)}"] [data-row]`)?.focus();
   if (!CSS.supports('field-sizing', 'content')) {
-    for (const area of document.querySelectorAll('.nebula-panel textarea')) { area.style.height = 'auto'; area.style.height = `${area.scrollHeight}px`; }
+    for (const area of document.querySelectorAll('.nebula-screen textarea')) { area.style.height = 'auto'; area.style.height = `${area.scrollHeight}px`; }
   }
 }
-function measure(plate) {
-  const { clientWidth: width, clientHeight: height } = plate;
-  if (width === local.width && height === local.height) return;
-  Object.assign(local, { width, height });
+function paint(canvas) {
+  const { clientWidth: width, clientHeight: height } = canvas;
+  const key = `${width}x${height}:${canvas.dataset.plate}`;
+  if (!width || !height || local.painted.get(canvas) === key) return;
+  local.painted.set(canvas, key);
+  paintSky(canvas, { width, height, seed: Number(canvas.dataset.plate), star: { x: width - Math.min(120, width * 0.16), y: height * 0.42 } });
+}
+
+// ——— Sorting and choosing: one question on the screen at a time ————————————
+// sort:   { kind, queue, at, idea, shelf, list, range } places every new idea.
+// choose: { kind, pool, at, best } keeps the winner of each pair for Now.
+function startSort() {
+  const queue = nebula().shelves.fresh.slice().reverse();
+  if (!queue.length) return;
+  local.flow = { kind: 'sort', queue, at: 0, shelf: null };
   render();
 }
-
-// Dragging a star is how an idea is weighed: no form, only a place.
-export function startStarDrag(event, source) {
-  const plate = document.querySelector('[data-sky]');
-  if (!plate) return;
-  const id = source.dataset.star;
-  const start = { x: event.clientX, y: event.clientY };
-  const inSky = source.classList.contains('star');
-  let ghost = null; let at = null;
-  const move = (e) => {
-    if (!at && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 5) return;
-    const box = plate.getBoundingClientRect();
-    if (!at) {
-      local.dragging = true;
-      document.body.classList.add('is-placing');
-      if (!inSky) {
-        ghost = document.createElement('div');
-        ghost.className = 'star is-ghost';
-        ghost.innerHTML = starGlyph(1);
-        plate.append(ghost);
-        ghost.setAttribute('data-persist', '');
-        source.classList.add('is-source');
-      }
-    }
-    const left = (e.clientX - box.left) / box.width * 100; const top = (e.clientY - box.top) / box.height * 100;
-    const outside = left < -3 || left > 103 || top < -6 || top > 106;
-    at = { ...fromPlate(left, top), outside };
-    const spot = toPlate(at);
-    const node = ghost || source;
-    node.style.left = `${spot.left}%`; node.style.top = `${spot.top}%`;
-    node.hidden = Boolean(ghost && outside);
-    node.dataset.reading = `${effortWord(at.effort)}, pulls ${gravityWord(at.gravity)}`;
-    node.classList.add('is-moving');
-  };
-  const end = () => {
-    window.removeEventListener('pointermove', move);
-    window.removeEventListener('pointerup', end);
-    window.removeEventListener('pointercancel', end);
-    document.body.classList.remove('is-placing');
-    if (!at) return;
-    window.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); }, { capture: true, once: true });
-    setTimeout(() => { local.dragging = false; render(); }, 0);
-    ghost?.remove();
-    source.classList.remove('is-source', 'is-moving');
-    delete source.dataset.reading;
-    if (!at.outside || inSky) place(id, at.effort, at.gravity);
-  };
-  window.addEventListener('pointermove', move);
-  window.addEventListener('pointerup', end);
-  window.addEventListener('pointercancel', end);
+function startChoose() {
+  const pool = contenders(nebula().ideas).map((idea) => idea.id);
+  if (!pool.length) return;
+  if (pool.length === 1) { void place(pool[0], 'now'); return; }
+  local.flow = { kind: 'choose', pool, at: 1, best: pool[0] };
+  render();
 }
-
-// ——— The desk: signals, one question, what to begin ————————————————————
-function renderDesk(nebula) {
-  const byId = new Map(nebula.ideas.map((idea) => [idea.id, idea]));
-  const signals = nebula.ideas.filter((idea) => idea.state === 'open').flatMap((idea) => idea.signals.filter((signal) => !signal.verdict).map((signal) => ({ idea, signal }))).sort((a, b) => b.signal.createdAt.localeCompare(a.signal.createdAt));
-  const pool = nebula.questions.filter((question) => !local.skipped.has(`${question.ideaId}:${question.piece}`));
-  const question = pool[0] || nebula.questions[0];
-  const next = nebula.next.slice(0, 3);
-  if (!nebula.summary.open) return html`<div class="desk-empty"><p>Write an idea in one line and let it go. Nebula keeps it, asks you one good question about it now and then, and tells you when its moment comes.</p></div>`;
-  return html`
-    ${signals.length ? html`<section class="desk-block"><h2 class="label is-rubric">${plural(signals.length, 'signal')}</h2>${signals.slice(0, 1).map(({ idea, signal }) => renderSignal(idea, signal, { named: true }))}${signals.length > 1 ? html`<p class="desk-more">${signals.length - 1} more, on the stars that pulse</p>` : ''}</section>` : ''}
-    ${question ? renderQuestion(byId.get(question.ideaId), question, pool.length > 1) : ''}
-    ${next.length ? html`<section class="desk-block"><h2 class="label">Begin next</h2><ol class="begin">${next.map((item) => {
-      const idea = byId.get(item.id);
-      return html`<li data-key="next-${item.id}"><a href="/nebula/${encodeURIComponent(item.id)}">${idea.title}</a>${item.reasons.length ? html`<p>${item.reasons.join(' · ')}</p>` : ''}</li>`;
-    })}</ol></section>` : ''}`;
+function flowIsAlive() {
+  const { flow } = local;
+  const open = (id) => lookup.nebula(id)?.state === 'open';
+  if (flow.kind === 'choose') return open(flow.best) && open(flow.pool[flow.at]);
+  if (flow.shelf) return open(flow.queue[flow.at]) && flow.list.every(open);
+  while (flow.at < flow.queue.length && (!open(flow.queue[flow.at]) || lookup.nebula(flow.queue[flow.at]).shelf)) flow.at += 1;
+  return flow.at < flow.queue.length;
 }
-
-function renderQuestion(idea, question, more) {
-  const key = `${idea.id}:${question.piece}`;
-  const another = more ? html`<button type="button" class="button ghost small" data-action="nebula-another" data-key-skip="${key}">Another</button>` : '';
-  let body;
-  if (question.piece === 'due') body = html`${idea.moment ? html`<blockquote>${idea.moment}</blockquote>` : ''}<div class="desk-actions"><button type="button" class="button small is-primary" data-action="nebula-launch" data-id="${idea.id}">${icon('bolt', { size: 13 })}Launch it</button><button type="button" class="button small" data-action="nebula-later" data-id="${idea.id}">Not yet</button>${another}</div>`;
-  else if (question.piece === 'cooling') body = html`<div class="desk-actions"><button type="button" class="button small is-primary" data-action="nebula-burns" data-id="${idea.id}">It still burns</button><button type="button" class="button small" data-action="nebula-rest" data-id="${idea.id}">Let it rest</button>${another}</div>`;
-  else if (question.piece === 'place') {
-    const draft = local.drafts[key] || { effort: 40, gravity: 50 };
-    body = html`${renderSliders(draft, key)}<div class="desk-actions"><button type="button" class="button small is-primary" data-action="nebula-answer" data-id="${idea.id}" data-piece="place">Place it</button>${another}</div>`;
-  } else body = html`<textarea class="desk-answer" rows="2" placeholder="In your own words" data-nebula-answer="${key}" aria-label="${question.text}">${local.drafts[key] || ''}</textarea><div class="desk-actions"><button type="button" class="button small is-primary" data-action="nebula-answer" data-id="${idea.id}" data-piece="${question.piece}" ${String(local.drafts[key] || '').trim() ? '' : 'disabled'}>Keep <kbd>⌘↵</kbd></button>${another}</div>`;
-  return html`<section class="desk-block desk-question" data-key="q-${key}"><h2 class="label">One question</h2><a class="desk-idea" href="/nebula/${encodeURIComponent(idea.id)}">${idea.title}</a><p class="desk-ask">${question.text}</p>${body}</section>`;
+function pair() {
+  const { flow } = local;
+  return flow.kind === 'choose' ? [flow.best, flow.pool[flow.at]] : [flow.queue[flow.at], flow.list[insertIndex(flow.range)]];
 }
+function nextInQueue() { Object.assign(local.flow, { at: local.flow.at + 1, shelf: null }); if (!flowIsAlive()) local.flow = null; render(); }
 
-function renderSliders(value, key) {
-  return html`<div class="sliders">
-    <label><span>How big</span><input type="range" min="0" max="100" value="${value.effort ?? 40}" data-nebula-slide="effort" data-slide-key="${key}"><b>${value.effort === null ? 'not placed' : effortWord(value.effort)}</b></label>
-    <label><span>How hard it pulls</span><input type="range" min="0" max="100" value="${value.gravity ?? 50}" data-nebula-slide="gravity" data-slide-key="${key}"><b>${value.gravity === null ? 'not placed' : gravityWord(value.gravity)}</b></label>
-  </div>`;
+function pickShelf(index) {
+  const { flow } = local; const id = flow.queue[flow.at];
+  const { shelf } = CHOICES[index];
+  if (!shelf) { void run('nebula.rest', { ideaId: id }, { quiet: true }).catch(() => undefined); nextInQueue(); return; }
+  const list = nebula().shelves[shelf];
+  if (shelf === 'someday' || !list.length) { void place(id, shelf, { quiet: true }); nextInQueue(); return; }
+  Object.assign(flow, { shelf, list, range: startInsert(list.length) });
+  render();
 }
+function answerPair(side) {
+  const { flow } = local;
+  if (flow.kind === 'choose') {
+    if (side === 1) flow.best = flow.pool[flow.at];
+    flow.at += 1;
+    if (flow.at >= flow.pool.length) { const { best } = flow; local.flow = null; void place(best, 'now', { quiet: true }); }
+    render();
+    return;
+  }
+  flow.range = insertAnswer(flow.range, side === 0 ? 'new' : side === 1 ? 'old' : 'close');
+  if (!insertDone(flow.range)) { render(); return; }
+  const id = flow.queue[flow.at]; const index = insertIndex(flow.range);
+  // Behind all three in Next means first in line for it.
+  if (SEATS[flow.shelf] && index >= SEATS[flow.shelf]) void place(id, 'later', { at: 'top', quiet: true });
+  else void place(id, flow.shelf, { beforeId: flow.list[index] || null, quiet: true });
+  nextInQueue();
+}
+function endFlow() { local.flow = null; render(); }
 
-function renderSignal(idea, signal, { named = false } = {}) {
-  let host = '';
-  try { host = signal.url ? new URL(signal.url).hostname.replace(/^www\./, '') : ''; } catch { /* shown without a link */ }
-  return html`<article class="${cx('signal', !signal.verdict && 'is-new', signal.verdict === 'dismissed' && 'is-dismissed')}" data-key="signal-${signal.id}">
-    <p class="signal-from">${SIGNAL_LABELS[signal.kind]} from ${signal.from} <span>${timeAgo(signal.createdAt)}</span></p>
-    ${named ? html`<a class="signal-idea" href="/nebula/${encodeURIComponent(idea.id)}">${idea.title}</a>` : ''}
-    <p class="signal-text">${signal.text}</p>
-    ${signal.answer ? html`<p class="signal-answer">${signal.answer}</p>` : ''}
-    <div class="desk-actions">${host ? html`<a class="link-chip" href="${signal.url}" target="_blank" rel="noopener noreferrer">${icon('external', { size: 12 })}${host}</a>` : ''}${!signal.verdict ? html`<button type="button" class="button tiny" data-action="signal-keep" data-id="${idea.id}" data-signal="${signal.id}">Keep</button><button type="button" class="button ghost tiny" data-action="signal-dismiss" data-id="${idea.id}" data-signal="${signal.id}">Not for me</button>` : ''}</div>
-  </article>`;
+function renderFlow() {
+  const { flow } = local;
+  const choosing = flow.kind === 'choose';
+  const total = choosing ? flow.pool.length - 1 : flow.queue.length;
+  const top = html`<header class="flow-top"><span class="label">${choosing ? 'Choosing' : 'Sorting'} ${choosing ? flow.at : flow.at + 1} of ${total}</span><i class="flow-line"><b style="width:${((choosing ? flow.at - 1 : flow.at) / total * 100).toFixed(1)}%"></b></i><button type="button" class="button ghost small" data-action="flow-end">Stop here <kbd>esc</kbd></button></header>`;
+  if (choosing || flow.shelf) {
+    const [left, right] = pair().map((id) => lookup.nebula(id));
+    const card = (idea, side) => html`<button type="button" class="duel" data-action="flow-pick" data-side="${side}" data-key="duel-${idea.id}">${plate(seedOf(idea.id), html`<span class="duel-title">${idea.title}</span>${idea.why.trim() ? html`<span class="duel-why">${idea.why}</span>` : ''}<kbd>${side ? '→' : '←'}</kbd>`)}</button>`;
+    return html`<div class="screen nebula-flow" data-key="flow-pair">${top}<div class="flow-stage">
+      <h1 class="flow-ask">${choosing ? 'If you could only do one of these?' : 'Which matters more?'}</h1>
+      <div class="duels">${card(left, 0)}${card(right, 1)}</div>
+      <button type="button" class="button ghost" data-action="flow-pick" data-side="2">Too close to call <kbd>↓</kbd></button>
+    </div></div>`;
+  }
+  const idea = lookup.nebula(flow.queue[flow.at]);
+  const more = [idea.why, idea.note].map((text) => text.trim()).filter(Boolean).join('\n\n');
+  return html`<div class="screen nebula-flow" data-key="flow-place">${top}<div class="flow-stage">
+    <h1 class="flow-title" data-key="flow-${idea.id}">${idea.title}</h1>
+    ${more ? html`<p class="flow-more">${more.length > 260 ? `${more.slice(0, 258).trimEnd()}…` : more}</p>` : ''}
+    <ol class="flow-choices">${CHOICES.map((choice, index) => html`<li><button type="button" data-action="flow-shelf" data-index="${index}"><kbd>${index + 1}</kbd><b>${choice.title}</b><span>${choice.note}</span></button></li>`)}</ol>
+  </div></div>`;
 }
 
 // ——— One idea ——————————————————————————————————————————————————————————
 const draftKey = (id, field) => `${id}.${field}`;
 const fieldValue = (idea, field) => local.drafts[draftKey(idea.id, field)] ?? idea[field] ?? '';
 
-function renderIdea(idea) {
-  const closed = idea.state === 'launched';
-  const piece = (name, body) => html`<section class="${cx('piece', idea.pieces[name] && 'is-formed')}"><h3 class="label">${PIECE_LABELS[name]}</h3>${body}</section>`;
-  const area = (field, placeholder, rows = 1) => html`<textarea rows="${rows}" placeholder="${placeholder}" data-nebula-field="${field}" data-id="${idea.id}">${fieldValue(idea, field)}</textarea>`;
-  const signals = [...idea.signals].sort((a, b) => Number(Boolean(a.verdict)) - Number(Boolean(b.verdict)) || b.createdAt.localeCompare(a.createdAt));
-  return html`
-    <div class="idea-top"><a class="crumb-back" href="/nebula">${icon('chevron-left', { size: 14 })}All ideas</a><button type="button" class="icon-button small" data-action="nebula-menu" data-id="${idea.id}" aria-label="More" aria-haspopup="menu">${icon('more', { size: 15 })}</button></div>
-    <div class="idea-name">${raw(starGlyph(idea.formed, { size: 34 }))}<textarea class="idea-heading" rows="1" maxlength="300" aria-label="Idea" data-nebula-field="title" data-id="${idea.id}">${fieldValue(idea, 'title')}</textarea></div>
-    <p class="idea-facts"><button type="button" class="prop-chip" data-action="nebula-set-area" data-id="${idea.id}" aria-haspopup="menu">${idea.area || 'File it under…'}</button><span>${PHASE[idea.phase]}${idea.state === 'open' && idea.formed < PIECES.length ? `, ${idea.formed} of ${PIECES.length}` : ''}</span></p>
-    ${closed ? html`<p class="idea-launched">Launched ${timeAgo(idea.launched.at)} as a ${idea.launched.kind}. <button type="button" class="link-button" data-action="nebula-open-launched" data-id="${idea.id}">Open it</button></p>` : ''}
-    ${signals.some((signal) => !signal.verdict) ? signals.filter((signal) => !signal.verdict).map((signal) => renderSignal(idea, signal)) : ''}
-    ${piece('why', area('why', 'Why does this one pull you?', 2))}
-    ${piece('place', renderSliders(local.drafts[`slide.${idea.id}`] || idea, `slide.${idea.id}`))}
-    ${piece('moment', html`${area('moment', 'What would have to be true? Agents watch for this.', 2)}<button type="button" class="${cx('prop-chip', idea.calling === 'date' && 'overdue')}" data-action="nebula-date" data-id="${idea.id}">${icon('calendar', { size: 12 })}${idea.momentDate ? formatDate(idea.momentDate, { today: today() }) : 'Or a date to bring it back'}</button>`)}
-    ${piece('step', area('firstStep', 'The smallest first step, an hour or less'))}
-    <section class="piece is-note"><h3 class="label">Notes</h3>${area('note', 'Anything else', 3)}</section>
-    ${signals.some((signal) => signal.verdict) ? html`<details class="kept" data-keep-open><summary class="label">Earlier signals ${signals.filter((signal) => signal.verdict).length}</summary>${signals.filter((signal) => signal.verdict).map((signal) => renderSignal(idea, signal))}</details>` : ''}
-    ${closed ? '' : html`<footer class="idea-foot">${idea.state === 'resting'
-      ? html`<button type="button" class="button is-primary" data-action="nebula-wake" data-id="${idea.id}">Wake it</button>`
-      : html`<button type="button" class="${cx('button', idea.phase === 'ready' || idea.calling ? 'is-rubric' : 'is-primary')}" data-action="nebula-launch" data-id="${idea.id}" aria-haspopup="menu">${icon('bolt', { size: 14 })}Launch</button><button type="button" class="button" data-action="nebula-think" data-id="${idea.id}">${icon('sparkle', { size: 14 })}Think with ${agentName()}</button><button type="button" class="button ghost" data-action="nebula-rest" data-id="${idea.id}">Let it rest</button>`}</footer>`}`;
+function renderSignal(idea, signal) {
+  let host = '';
+  try { host = signal.url ? new URL(signal.url).hostname.replace(/^www\./, '') : ''; } catch { /* shown without a link */ }
+  return html`<article class="${cx('signal', !signal.verdict && 'is-new', signal.verdict === 'dismissed' && 'is-dismissed')}" data-key="signal-${signal.id}">
+    <p class="signal-from">${SIGNAL_LABELS[signal.kind]} from ${signal.from} <span>${timeAgo(signal.createdAt)}</span></p>
+    <p class="signal-text">${signal.text}</p>
+    ${signal.answer ? html`<p class="signal-answer">${signal.answer}</p>` : ''}
+    <div class="signal-actions">${host ? html`<a class="link-chip" href="${signal.url}" target="_blank" rel="noopener noreferrer">${icon('external', { size: 12 })}${host}</a>` : ''}${!signal.verdict ? html`<button type="button" class="button tiny" data-action="signal-keep" data-id="${idea.id}" data-signal="${signal.id}">Keep</button><button type="button" class="button ghost tiny" data-action="signal-dismiss" data-id="${idea.id}" data-signal="${signal.id}">Not for me</button>` : ''}</div>
+  </article>`;
 }
 
-// ——— List ——————————————————————————————————————————————————————————————
-function renderList(nebula) {
-  const order = new Map(nebula.next.map((item, index) => [item.id, index]));
-  const visible = nebula.ideas.filter(matches);
-  const groups = [
-    ['', visible.filter((idea) => idea.state === 'open').sort((a, b) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999) || b.createdAt.localeCompare(a.createdAt))],
-    ['Resting', visible.filter((idea) => idea.state === 'resting')],
-    ['Launched', visible.filter((idea) => idea.state === 'launched')],
-  ].filter(([, ideas]) => ideas.length);
-  if (!groups.length) return html`<p class="card-empty">No ideas here yet.</p>`;
-  return groups.map(([label, ideas]) => html`${label ? html`<h2 class="label nebula-group">${label}</h2>` : ''}<ol class="nebula-list">${ideas.map((idea) => html`<li data-key="row-${idea.id}" class="${cx(selectedId() === idea.id && 'is-chosen', (idea.waiting || idea.calling) && 'is-calling')}"><a href="/nebula/${encodeURIComponent(idea.id)}">${raw(starGlyph(idea.formed, { size: 26 }))}<span class="row-title">${idea.title}</span><span class="row-moment">${idea.state === 'launched' ? `became a ${idea.launched.kind}` : idea.moment || ''}</span><span class="row-area">${idea.area || ''}</span><span class="row-size">${idea.effort !== null && idea.state === 'open' ? effortWord(idea.effort) : ''}</span></a></li>`)}</ol>`);
+function renderIdea(idea) {
+  const launched = idea.state === 'launched';
+  const piece = (label, body) => html`<section class="piece"><h3 class="label">${label}</h3>${body}</section>`;
+  const area = (field, placeholder, rows = 1) => html`<textarea rows="${rows}" placeholder="${placeholder}" data-nebula-field="${field}" data-id="${idea.id}">${fieldValue(idea, field)}</textarea>`;
+  const fresh = idea.signals.filter((signal) => !signal.verdict).reverse();
+  const kept = idea.signals.filter((signal) => signal.verdict).reverse();
+  return html`
+    <div class="idea-top"><button type="button" class="prop-chip" data-action="nebula-set-area" data-id="${idea.id}" aria-haspopup="menu">${idea.area || 'File it under…'}</button><span class="spacer"></span><button type="button" class="icon-button small" data-action="nebula-menu" data-id="${idea.id}" aria-label="More" aria-haspopup="menu">${icon('more', { size: 15 })}</button><a class="icon-button small" href="/nebula" aria-label="Close">${icon('x', { size: 15 })}</a></div>
+    <textarea class="idea-heading" rows="1" maxlength="300" aria-label="Idea" data-nebula-field="title" data-id="${idea.id}">${fieldValue(idea, 'title')}</textarea>
+    ${launched ? html`<p class="idea-launched">Begun ${timeAgo(idea.launched.at)} as a ${idea.launched.kind}. <button type="button" class="link-button" data-action="nebula-open-launched" data-id="${idea.id}">Open it</button></p>` : html`<div class="segmented idea-shelf" role="group" aria-label="Priority">${SHELVES.map((shelf) => html`<button type="button" class="${idea.shelf === shelf ? 'is-active' : ''}" aria-pressed="${String(idea.shelf === shelf)}" data-action="nebula-place" data-id="${idea.id}" data-shelf-to="${shelf}">${SHELF[shelf]}</button>`)}</div>`}
+    ${fresh.map((signal) => renderSignal(idea, signal))}
+    ${piece('Why it matters', area('why', 'Why does this one pull you?', 2))}
+    ${piece('First step', area('firstStep', 'The smallest one, an hour or less'))}
+    ${piece('Its moment', html`${area('moment', 'What would have to be true? Your agents watch for it.', 2)}<button type="button" class="${cx('prop-chip', idea.calling === 'date' && 'overdue')}" data-action="nebula-date" data-id="${idea.id}">${icon('calendar', { size: 12 })}${idea.momentDate ? formatDate(idea.momentDate, { today: today() }) : 'Or a date to bring it back'}</button>`)}
+    ${piece('Notes', area('note', 'Anything else', 3))}
+    ${kept.length ? html`<details class="kept" data-keep-open><summary class="label">Earlier finds ${kept.length}</summary>${kept.map((signal) => renderSignal(idea, signal))}</details>` : ''}
+    ${launched ? '' : html`<footer class="idea-foot">${idea.state === 'resting'
+      ? html`<button type="button" class="button is-primary" data-action="nebula-wake" data-id="${idea.id}">Bring it back</button>`
+      : html`<button type="button" class="button is-primary" data-action="nebula-launch" data-id="${idea.id}" aria-haspopup="menu">Begin</button><button type="button" class="button" data-action="nebula-think" data-id="${idea.id}">Think with ${agentName()}</button><button type="button" class="button ghost" data-action="nebula-rest" data-id="${idea.id}">Let it go</button>`}</footer>`}`;
 }
 
 // ——— Intents ———————————————————————————————————————————————————————————
-const patchLocal = (id, patch) => (state) => ({ ...state, nebula: hydrateNebula({ ideas: state.nebula.ideas.map((idea) => (idea.id === id ? { ...idea, ...patch } : idea)) }, state.meta.today) });
-const save = (id, patch, options = {}) => run('nebula.update', { ideaId: id, ...patch }, { optimistic: patchLocal(id, patch), quiet: true, ...options }).catch(() => undefined);
-const place = (id, effort, gravity) => save(id, { effort, gravity });
+const rebuilt = (change) => (state) => ({ ...state, nebula: hydrateNebula({ ideas: change(state.nebula.ideas) }, state.meta.today) });
+const save = (id, patch) => run('nebula.update', { ideaId: id, ...patch }, { optimistic: rebuilt((ideas) => ideas.map((idea) => (idea.id === id ? { ...idea, ...patch } : idea))), quiet: true }).catch(() => undefined);
+
+export async function place(id, shelf, { beforeId = null, at = 'bottom', quiet = false } = {}) {
+  const idea = lookup.nebula(id);
+  if (!idea || (idea.shelf === shelf && !beforeId && at === 'bottom' && !quiet)) return;
+  const optimistic = rebuilt((ideas) => {
+    const moves = new Map(placeMoves(ideas, id, shelf, { beforeId, at }).map(({ id: moved, ...spot }) => [moved, spot]));
+    return ideas.map((item) => (moves.has(item.id) || item.id === id ? { ...item, ...moves.get(item.id), ...(item.id === id ? { state: 'open' } : {}) } : item));
+  });
+  await run('nebula.place', { ideaId: id, shelf, ...(beforeId ? { beforeIdeaId: beforeId } : { at }) }, { optimistic, quiet }).catch(() => undefined);
+}
 
 export async function submitCapture(form) {
   const input = form.elements.title;
-  const raw_ = input.value.trim();
-  if (!raw_) return;
-  const area = raw_.match(/(?:^|\s)#([\p{L}\p{N}][\p{L}\p{N}_-]*)/u)?.[1] || (prefs().area !== 'all' ? prefs().area : null);
-  const title = raw_.replace(/(?:^|\s)#[\p{L}\p{N}][\p{L}\p{N}_-]*/gu, ' ').replace(/\s+/g, ' ').trim();
+  const typed = input.value.trim();
+  if (!typed) return;
+  const area = typed.match(/(?:^|\s)#([\p{L}\p{N}][\p{L}\p{N}_-]*)/u)?.[1];
+  const title = typed.replace(/(?:^|\s)#[\p{L}\p{N}][\p{L}\p{N}_-]*/gu, ' ').replace(/\s+/g, ' ').trim();
   if (!title) return;
   input.value = ''; store.ui.drafts.nebula = '';
   const result = await act.captureNebula({ title, ...(area ? { area } : {}) });
-  if (!result) { input.value = raw_; store.ui.drafts.nebula = raw_; }
+  if (!result && !input.value) { input.value = typed; store.ui.drafts.nebula = typed; }
+}
+
+export function startNebulaDrag(event, row) {
+  const id = row.dataset.ideaId;
+  let line = null; let target = null;
+  const clear = () => { document.querySelectorAll('.is-drop-target').forEach((node) => node.classList.remove('is-drop-target')); line?.remove(); line = null; };
+  beginDrag(event, {
+    source: row,
+    onMove: ({ target: element, y }) => {
+      clear(); target = null;
+      const shelf = element?.closest('[data-shelf]');
+      if (!shelf) return;
+      shelf.classList.add('is-drop-target');
+      const name = shelf.dataset.shelf;
+      if (name === 'now') { target = { shelf: name }; return; }
+      const rows = [...shelf.querySelectorAll('[data-idea-id]')].filter((node) => node.dataset.ideaId !== id);
+      const before = rows.find((node) => { const box = node.getBoundingClientRect(); return y < box.top + box.height / 2; });
+      target = { shelf: name, beforeId: before?.dataset.ideaId || null };
+      line = document.createElement('div');
+      line.className = 'drop-line shelf-line';
+      const box = shelf.getBoundingClientRect(); const last = rows.at(-1)?.getBoundingClientRect();
+      line.style.top = `${(before ? before.getBoundingClientRect().top : last ? last.bottom : box.top + 34) - box.top}px`;
+      shelf.append(line);
+    },
+    onDrop: () => { clear(); if (target) void place(id, target.shelf, { beforeId: target.beforeId, quiet: true }); },
+    onCancel: clear,
+  });
 }
 
 export function onNebulaInput(el) {
-  if (el.matches('[data-nebula-answer]')) { local.drafts[el.dataset.nebulaAnswer] = el.value; render(); return true; }
-  if (el.matches('[data-nebula-slide]')) {
-    const key = el.dataset.slideKey; const id = key.startsWith('slide.') ? key.slice(6) : key.split(':')[0];
-    const idea = lookup.nebula(id);
-    const base = local.drafts[key] || { effort: idea.effort ?? 40, gravity: idea.gravity ?? 50 };
-    local.drafts[key] = { ...base, [el.dataset.nebulaSlide]: Number(el.value) };
-    if (key.startsWith('slide.')) {
-      clearTimeout(local.timers[key]);
-      local.timers[key] = setTimeout(async () => { const value = local.drafts[key]; await place(id, value.effort, value.gravity); if (local.drafts[key] === value) delete local.drafts[key]; render(); }, 350);
-    }
-    render();
-    return true;
-  }
-  if (el.matches('[data-nebula-field]')) {
-    const { id, nebulaField: field } = el.dataset; const key = draftKey(id, field);
-    local.drafts[key] = el.value;
-    clearTimeout(local.timers[key]);
-    local.timers[key] = setTimeout(() => flush(id, field), 700);
-    render();
-    return true;
-  }
-  return false;
+  if (!el.matches('[data-nebula-field]')) return false;
+  const { id, nebulaField: field } = el.dataset; const key = draftKey(id, field);
+  local.drafts[key] = el.value;
+  clearTimeout(local.timers[key]);
+  local.timers[key] = setTimeout(() => flush(id, field), 700);
+  render();
+  return true;
 }
 async function flush(id, field) {
   const key = draftKey(id, field);
@@ -329,23 +361,62 @@ export function onNebulaBlur(el) { if (el.matches('[data-nebula-field]')) void f
 export function flushNebula() {
   for (const key of Object.keys(local.drafts)) {
     const at = key.lastIndexOf('.');
-    if (at > 0 && !key.startsWith('slide.')) void flush(key.slice(0, at), key.slice(at + 1));
+    void flush(key.slice(0, at), key.slice(at + 1));
   }
 }
 
 export function onNebulaKey(event) {
   if (store.ui.route.section !== 'nebula') return false;
-  const el = event.target;
-  if (el.matches?.('[data-nebula-answer]') && event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-    event.preventDefault();
-    el.closest('.desk-question').querySelector('[data-action="nebula-answer"]')?.click();
-    return true;
+  const el = event.target; const { key } = event;
+  const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
+  const typing = el.closest?.('input, textarea, select, [contenteditable="true"]');
+  const done = () => { event.preventDefault(); return true; };
+  if (el.matches?.('[data-nebula-field="title"], .now-step textarea') && key === 'Enter') { el.blur(); return done(); }
+  if (local.flow && plain && !typing) {
+    if (key === 'Escape') { endFlow(); return done(); }
+    if (local.flow.kind === 'choose' || local.flow.shelf) {
+      const side = { ArrowLeft: 0, ArrowRight: 1, ArrowDown: 2 }[key];
+      if (side !== undefined) { answerPair(side); return done(); }
+    } else if (/^[1-4]$/.test(key)) { pickShelf(Number(key) - 1); return done(); }
+    return false;
   }
-  if (el.matches?.('[data-nebula-field="title"]') && event.key === 'Enter') { event.preventDefault(); el.blur(); return true; }
-  if (event.key !== 'Escape') return false;
-  if (el.matches?.('.nebula-screen textarea, .nebula-capture input')) { event.preventDefault(); el.blur(); return true; }
-  if (selectedId() && !store.ui.navOpen) { event.preventDefault(); navigate('/nebula'); return true; }
+  const row = el.closest?.('[data-row]');
+  if (!typing && plain && (key === 'ArrowDown' || key === 'ArrowUp' || key === 'j' || key === 'k')) {
+    const rows = [...document.querySelectorAll('.nebula-main [data-row]')].filter((node) => node.offsetParent);
+    const at = rows.indexOf(row);
+    rows[Math.max(0, Math.min(rows.length - 1, at < 0 ? 0 : at + (key === 'ArrowDown' || key === 'j' ? 1 : -1)))]?.focus();
+    return rows.length ? done() : false;
+  }
+  const id = row?.closest('[data-idea-id]')?.dataset.ideaId;
+  if (id && plain && /^[1-4]$/.test(key)) { keepFocus(id, place(id, SHELVES[Number(key) - 1])); return done(); }
+  if (id && event.altKey && (key === 'ArrowUp' || key === 'ArrowDown')) { nudge(id, key === 'ArrowUp' ? -1 : 1); return done(); }
+  if (key !== 'Escape') return false;
+  if (el.matches?.('.nebula-screen textarea, .nebula-capture input')) { el.blur(); return done(); }
+  if (selectedId() && !store.ui.navOpen) { navigate('/nebula'); return done(); }
   return false;
+}
+function nudge(id, step) {
+  const { shelf } = lookup.nebula(id);
+  const list = nebula().shelves[shelf]; const at = list?.indexOf(id) ?? -1;
+  if (at < 0 || at + step < 0 || at + step >= list.length) return;
+  const beforeId = step < 0 ? list[at - 1] : list[at + 2] || null;
+  keepFocus(id, place(id, shelf, { beforeId, quiet: true }));
+}
+// A row that moves in the page loses the keyboard, so mount() gives it back
+// after every render until the move is saved.
+function keepFocus(id, moving) {
+  local.focusRow = id;
+  void moving.then(() => setTimeout(() => { if (local.focusRow === id) local.focusRow = null; }, 100));
+}
+
+function moveMenu(el, id) {
+  const idea = lookup.nebula(id);
+  openMenu({ anchor: el, width: 210, title: 'Move to', items: [
+    ...SHELVES.map((shelf, index) => ({ label: SHELF[shelf], checked: idea.shelf === shelf, shortcut: String(index + 1), run: () => place(id, shelf) })),
+    { type: 'separator' },
+    { label: `Top of ${SHELF[idea.shelf]}`, icon: 'chevron-up', disabled: nebula().shelves[idea.shelf]?.[0] === id, run: () => place(id, idea.shelf, { at: 'top', quiet: true }) },
+    { label: 'Let it go', icon: 'moon', run: () => run('nebula.rest', { ideaId: id }).catch(() => undefined) },
+  ] });
 }
 
 function launchMenu(el, id) {
@@ -362,26 +433,14 @@ function launchMenu(el, id) {
 }
 
 export const actions = {
-  'nebula-view': (el) => setPref('nebula.view', el.dataset.view),
   'nebula-area': (el) => setPref('nebula.area', el.dataset.area),
-  'nebula-edition': () => setPref('nebula.edition', prefs().edition === 'night' ? 'paper' : 'night'),
-  'nebula-another': (el) => {
-    local.skipped.add(el.dataset.keySkip);
-    if (store.state.nebula.questions.every((question) => local.skipped.has(`${question.ideaId}:${question.piece}`))) local.skipped.clear();
-    render();
-  },
-  'nebula-answer': async (el) => {
-    const { id, piece } = el.dataset; const key = `${id}:${piece}`;
-    const value = local.drafts[key];
-    if (piece === 'place') await place(id, value?.effort ?? 40, value?.gravity ?? 50);
-    else if (!String(value || '').trim() || !await save(id, { [piece === 'step' ? 'firstStep' : piece]: value.trim() })) return;
-    delete local.drafts[key];
-    // The next question is about another idea; this one had its turn.
-    for (const question of store.state.nebula.questions) if (question.ideaId === id) local.skipped.add(`${id}:${question.piece}`);
-    render();
-  },
-  'nebula-later': (el) => openMenu({ anchor: el, width: 200, title: 'Bring it back', items: [['In a week', 7], ['In a month', 30], ['In three months', 91], ['In a year', 365]].map(([label, days]) => ({ label, icon: 'calendar', run: () => save(el.dataset.id, { momentDate: addDays(today(), days) }) })) }),
-  'nebula-burns': (el) => run('nebula.visit', { ideaId: el.dataset.id }, { quiet: true }).catch(() => undefined),
+  'nebula-sort': startSort,
+  'nebula-choose': startChoose,
+  'flow-shelf': (el) => pickShelf(Number(el.dataset.index)),
+  'flow-pick': (el) => answerPair(Number(el.dataset.side)),
+  'flow-end': endFlow,
+  'nebula-place': (el) => place(el.dataset.id, el.dataset.shelfTo),
+  'nebula-move': (el) => moveMenu(el, el.dataset.id),
   'nebula-rest': (el) => { const { id } = el.dataset; if (selectedId() === id) navigate('/nebula'); return run('nebula.rest', { ideaId: id }).catch(() => undefined); },
   'nebula-wake': (el) => run('nebula.rest', { ideaId: el.dataset.id, resting: false }).catch(() => undefined),
   'nebula-launch': (el) => { flushNebula(); launchMenu(el, el.dataset.id); },
@@ -395,7 +454,7 @@ export const actions = {
   'nebula-date': (el) => { const idea = lookup.nebula(el.dataset.id); pickDate({ anchor: el, value: idea.momentDate, onPick: (momentDate) => save(idea.id, { momentDate }) }); },
   'nebula-set-area': (el) => {
     const idea = lookup.nebula(el.dataset.id);
-    const names = [...new Set([...store.state.nebula.areas.map((area) => area.name), ...DEFAULT_AREAS])];
+    const names = [...new Set([...nebula().areas.map((area) => area.name), ...DEFAULT_AREAS])];
     openMenu({
       anchor: el, width: 220, title: 'Area',
       search: { placeholder: 'Find or create…', create: (query) => ({ label: `Create “${query}”`, icon: 'plus', run: () => save(idea.id, { area: query.slice(0, 40) }) }) },
@@ -403,9 +462,8 @@ export const actions = {
     });
   },
   'nebula-menu': (el) => {
-    const { id } = el.dataset; const idea = lookup.nebula(id);
+    const { id } = el.dataset;
     openMenu({ anchor: el, width: 230, items: [
-      ...(idea.state === 'open' ? [{ label: 'Let it rest', icon: 'moon', run: () => actions['nebula-rest'](el) }] : []),
       { label: `Think with ${agentName()}`, icon: 'sparkle', run: () => attachContext('nebula', id) },
       { type: 'separator' },
       { label: 'Delete idea', icon: 'trash', danger: true, run: async () => { navigate('/nebula'); await run('nebula.delete', { ideaId: id }).catch(() => undefined); } },
@@ -420,4 +478,4 @@ export function presence() {
   return idea ? { title: idea.title, selected: { kind: 'nebula', id: idea.id, title: idea.title } } : { title: 'Nebula' };
 }
 
-export default { id: 'nebula', render: render_, actions, presence, mount, onLeave: flushNebula };
+export default { id: 'nebula', render: renderPage, actions, presence, mount, onLeave: () => { flushNebula(); local.flow = null; } };

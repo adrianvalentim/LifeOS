@@ -59,7 +59,8 @@ or local HTTP — and every change is journaled and undoable.
 - Insights for week, month, quarter and year, with an editable time log.
 - Almanac: year in numbers, challenge, streaks and a searchable milestone
   timeline.
-- Creation board and an inline, Notion-style editor that stores plain Markdown; dated Shorts become tasks.
+- Nebula, a place for ideas before they are projects: one for now, three next, the rest in order, sorted by answering which of two matters more.
+- Videos board and an inline, Notion-style editor that stores plain Markdown; dated Shorts become tasks.
 - Settings for appearance, the masthead, planning, domains, categories, saved views,
   agents and backups.
 - Reading Kanban and full library with tags, queue ordering, date read,

@@ -24,6 +24,7 @@ npm run lifeos -- overview                     # today, timer, health, overdue t
 npm run lifeos -- commands                     # every command; `describe <name>` shows its schema
 npm run lifeos -- run tasks.create --title "Draft Act III" --projectId portia --priority high --tags writing
 npm run lifeos -- run time.log --durationMinutes 180 --projectId vulcano --activityType creative --description "Edited eclipse sequence"
+npm run lifeos -- run nebula.next              # the idea chosen for now, what follows, and the one useful move
 npm run lifeos -- run ui.navigate --to /projects/portia   # drives the open window
 npm run lifeos -- activity                     # recent changes; `undo [operationId]` reverts one
 npm run lifeos -- projects --health
@@ -54,6 +55,7 @@ Before changing a feature, read its detailed model and browser contracts linked 
 - Task priorities remain `none`, `low`, `medium`, or `high`; tags are normalized and deduplicated case-insensitively, at most 12 per task. Groups, smart lists, tag counts, and progress are derived; view preferences stay in `localStorage`. Preserve Completed and dated-list behavior. The schedule envelope reserves due date, start time, duration, and recurrence; recurrence and calendar synchronization remain unimplemented.
 - Reading retains five statuses (`to_read`, `next_up`, `reading`, `finished`, `dropped`); Kanban projects `next_up`, `reading`, and the configured current year's finished books. `finishedAt` is the date-read source, editable only for finished books with future dates rejected. Tags are normalized and deduplicated case-insensitively. Permanent deletion requires an exact book ID and a confirmation naming the book.
 - Creation stores ideas in `creation.ideas[]` with five workflow statuses, Markdown and flexible types. Dated Shorts create one linked task through the shared transaction; preserve task identity, subtree/Trash semantics and conflict checks. Keep scripts out of task notes/cloud documents, and preserve editor drafts on failed saves. The idea body is edited inline (Tiptap) but stays plain Markdown; opening an idea must never rewrite it, and Markdown the editor cannot represent faithfully opens as source (see [The idea editor](PROJECT_STATE.md#the-idea-editor)).
+- Nebula stores ideas in `nebula.ideas[]`. Priority is a place (`now` one, `next` three, `later`, `someday`), moved only through `placeMoves()`; never add scores or ratings, and derive ranks and counts. Launching goes through the shared transaction, and agents leave finds with `nebula.signal`. The section named Videos is still `creation` in routes, commands and data.
 - Cache covers only for saved books in adjacent `reading-covers/`; preserve original remote URLs, remove cached files with their book, and keep regenerable images out of JSON snapshots.
 
 ## Agent rail and product boundaries

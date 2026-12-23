@@ -51,7 +51,7 @@ sidecar packaging, notarized distribution, and updates remain deferred.
 | Area | State | What is true now |
 | --- | --- | --- |
 | Interface | Rebuilt (V2 Editorial in two inks, 2026-10) | Vanilla ES-module app (`public/app/`) with keyed DOM morphing, day/night/system editions, accent and density, a masthead with sections, pins and a live day strip, configurable start screen, ⌘K palette, natural-language quick capture, one menu system, keyboard map, Undo toasts, and responsive layouts down to phone width |
-| Command layer and MCP | Implemented | 81 commands with zod schemas; `POST /api/run/<name>`, `lifeos run`, `createLifeOS()` SDK and `scripts/lifeos-mcp.mjs` expose the same surface; `ui.*` commands drive the open window |
+| Command layer and MCP | Implemented | 95 commands with zod schemas; `POST /api/run/<name>`, `lifeos run`, `createLifeOS()` SDK and `scripts/lifeos-mcp.mjs` expose the same surface; `ui.*` commands drive the open window |
 | Activity and undo | Implemented | Journal of exact record patches per change (`lifeos.json.history.jsonl`) with actor/source, conflict-checked undo/redo in the app (⌘Z), CLI and MCP |
 | Project dashboard | Implemented | Status-grouped list and three-column board with drag, project pages with in-place editing (name, subtitle, next action, note, domain, categories, priority, deadline, weekly plan, progress), creation, pins, focus timer, sessions and week history |
 | Tasks | Implemented | Inbox, Today, Upcoming, project, tag and saved-view lists; Completed and 30-day Trash; nested subtasks; grouping/sorting; drag reorder/nest/move; keyboard navigation, multi-select and bulk edits; detail sheet with every field; natural-language capture |
@@ -60,7 +60,8 @@ sidecar packaging, notarized distribution, and updates remain deferred.
 | Insights | Implemented | Range KPIs, domains vs plan, composition, rhythm heatmap, project trends, categories, and an editable, filterable time log |
 | Almanac | Implemented | Year in numbers, challenge set/edit/clear, streaks, searchable milestone timeline with add/edit/delete |
 | Reading | Implemented | Cover-led shelf, sortable library, book sheet with tags/date read/edit, Open Library search and manual add |
-| Creation | Implemented | Five-lane board and list, Markdown editor with split preview and auto-save, dated Shorts linked to tasks |
+| Nebula | Implemented (2026-12) | Ideas before they are projects, in one ordered list: one Now, three at most Next, then Later and Someday; sorting by short questions, finds left by agents, and a launch into a project, video or task |
+| Videos (`creation`) | Implemented | Five-lane board and list, Markdown editor with split preview and auto-save, dated Shorts linked to tasks |
 | Settings | Implemented | General, appearance, masthead, planning (daily plan, deep target, health thresholds, domains, weekly plan, categories), saved views, agents & MCP setup, data & backups, keyboard |
 | Data source | Implemented, demo-derived | macOS Application Support contains the active copy; `data/lifeos.demo.json` remains deterministic |
 | Persistence | Implemented | Validation, cross-process lock, atomic replacement, one local `.bak`, optional Google Drive snapshots, workspace sidecar and change journal beside the store; tasks shared with Cloudflare in the LifeOS cloud store (a Durable Object on LifeOS's own account, moved from D1 on 2026-11-05) |
@@ -211,7 +212,7 @@ Run `npm run dev` and use the printed loopback URL.
 | `public/app/main.js` | Shell (masthead with sections and day strip, contents page, sheet, rail), delegated events, keyboard map, SSE handlers, presence |
 | `public/app/{store,api,router,dom,actions,menus,commands-ui,task-model,nlp,format,icons,agent-context,rail}.js` | Client state and batched rendering, command calls with optimistic updates/rollback, path routing, templates and DOM morphing, user intents, menus, palette actions and shortcuts, task scopes/grouping, capture parsing, formatting, icons, record context for agents, and the agent/Activity rail |
 | `public/app/ui/` | Menu, dialog, pickers (date/priority/project/tags), capture, palette, toast and pointer drag-and-drop primitives |
-| `public/app/components/` and `public/app/screens/` | Task list/sheet components and the Today, Tasks, Projects, Creation, Reading, Insights, Almanac and Settings screens |
+| `public/app/components/` and `public/app/screens/` | Task list/sheet components and the Today, Tasks, Projects, Nebula, Videos (`creation`), Reading, Insights, Almanac and Settings screens |
 | `public/styles/` | Design tokens and themes (`base.css`), shell, components and screens |
 | `public/fonts/` | Self-hosted Newsreader, IBM Plex Sans and JetBrains Mono (OFL) |
 | `src/creation-markdown.mjs` and `scripts/build-creation-markdown.mjs` | Local sanitized Markdown renderer (agent rail messages) and reproducible browser bundle |
@@ -576,6 +577,38 @@ authority is active: an offline failure leaves both records unchanged. Markdown
 edits remain local and can save offline unless a pending cloud transaction blocks
 all local writes. Creation currently has browser/HTTP operations; no CLI command
 or idea deletion endpoint is exposed.
+
+### `nebula.ideas[]`
+
+Ideas the person may act on some day, before any of them is a project. Added in
+December 2026 **without a schema bump**: a store without `nebula` reads as an
+empty collection, so agents still running older code keep working on version 11.
+`public/nebula-model.js` is the one model, pure and shared by server and browser.
+
+Each idea has `id`, `title` (1–300), `note` (up to 200,000), nullable `area`
+(40), `why` (4,000), `moment` (2,000, what would have to be true to begin),
+nullable `momentDate`, `firstStep` (1,000), nullable `shelf`, finite `order`,
+`state` (`open`, `resting`, `launched`), nullable `launched { kind, id, at }`,
+`signals[]` and the timestamps `createdAt`, `updatedAt`, `visitedAt`.
+
+**Priority is a place, never a score.** `shelf` is `now` (one seat), `next`
+(three seats), `later` (ranked), `someday` (nice, unranked) or null (not placed
+yet). `placeMoves()` is the only way to move an idea: it keeps the moved idea in
+its seat and steps the last of the others down one shelf, touching as few
+records as possible. `shelvesOf()` applies the seats again on reading, so a store
+with too many (after an out-of-order Undo) still shows one Now. Rank numbers,
+counts, what is missing and whether an idea is calling (its date came, or an
+agent found an opening) are derived. Letting an idea go (`resting`) or launching
+it clears its shelf.
+
+`signals[]` hold what agents leave: `kind` (`opportunity`, `question`,
+`connection`, `note`), `text`, an http(s) `url`, `from`, and the person's
+`verdict` (`kept`, `dismissed` or null) and `answer`. The same link or text is
+only ever left once. At most 60 per idea.
+
+`nebula.launch` creates the project, video or task and marks the idea launched
+in one transaction, so one Undo takes both back. `nebula.adopt` moves a video
+idea over; its linked task goes to Trash.
 
 #### The idea editor
 
@@ -1222,7 +1255,17 @@ dependency-free set of ES modules under `public/app/` and stylesheets under
   name, subtitle, next action and note in place, and status, domain,
   categories, priority, deadline, weekly plan and progress; it hosts tasks,
   sessions, week history, milestones, focus timer, pin and agent context.
-- **Creation**: type chips, search, sort, five-lane board with inline add, list
+- **Nebula**: made for someone who finds it hard to decide, so the page always
+  answers "what now?" first. The Now idea is the only lit thing, on a plate of
+  night sky unique to it (`components/sky.js`), with its first step editable and
+  one main action, Begin. Under it: Next, New (not placed yet), Later and
+  Someday, numbered in order of importance. *Sort them one by one* shows one
+  idea and four plain choices; for Next and Later it then asks "Which matters
+  more?" about two ideas at a time, three questions at most. *Help me choose* and
+  *Choose again* keep the winner of each pair for Now. Nobody is asked to rate
+  anything. Rows drag between shelves; on a focused row 1–4 choose a shelf and
+  ⌥↑↓ reorder. An idea opens beside the list, or over it on narrow windows.
+- **Videos** (section and commands named `creation`): type chips, search, sort, five-lane board with inline add, list
   table, and the idea editor (status, type, date, linked task, formatting bar,
   an inline editor, a Markdown source mode, auto-save, ⌘S, conflict recovery and
   download). See "The idea editor" below.
@@ -1791,6 +1834,9 @@ with Playwright Test (`@playwright/test`, pinned exactly). The tests in
   escaping round trip;
 - dragging cards by their title, full-height column drop zones and the
   lift/glide animation on the Creation, Projects and Reading boards;
+- Nebula: sorting new ideas by questions, choosing the one for Now, dragging and
+  keyboard priorities, launching with one Undo, live finds from an agent, and
+  letting go, bringing back and deleting;
 - an agent-style CLI write (`lifeos run tasks.create` with `LIFEOS_ACTOR`)
   appearing live, `lifeos run ui.navigate` steering the window, and the
   Activity entry naming the agent and undoing the change.

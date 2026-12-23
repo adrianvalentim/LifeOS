@@ -17,7 +17,7 @@ export function contextFor(kind, id) {
   const meta = kind === 'project' ? [store.state.domains[record.domain]?.label, record.status.replace('_', ' ')].filter(Boolean).join(' · ')
     : kind === 'book' ? [record.authors?.join(', '), record.status.replace('_', ' ')].filter(Boolean).join(' · ')
       : kind === 'task' ? [record.projectId ? lookup.project(record.projectId)?.name : 'Inbox', record.status].join(' · ')
-        : kind === 'nebula' ? [record.area, record.phase].filter(Boolean).join(' · ')
+        : kind === 'nebula' ? [record.shelf || (record.state === 'open' ? 'unsorted' : record.state), record.area].filter(Boolean).join(' · ')
         : [record.type, record.status.replace('_', ' ')].join(' · ');
   const message = [
     `The user attached this exact existing LifeOS ${LABELS[kind].toLowerCase()} as context.`,

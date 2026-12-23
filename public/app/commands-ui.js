@@ -53,7 +53,7 @@ export function paletteActions() {
     go('Trash', '/tasks?list=trash', 'trash', '', 'deleted restore'),
     go('Projects', '/projects', 'projects', 'G P', 'portfolio'),
     go('Project board', '/projects?view=board', 'board', '', 'kanban'),
-    go('Nebula', '/nebula', 'nebula', 'G N', 'ideas someday sky stars'),
+    go('Nebula', '/nebula', 'nebula', 'G N', 'ideas someday priorities what next'),
     go('Videos', '/creation', 'creation', 'G C', 'creation ideas videos shorts'),
     go('Reading', '/reading', 'reading', 'G R', 'books'),
     go('Reading library', '/reading?view=library', 'table', '', 'books all'),

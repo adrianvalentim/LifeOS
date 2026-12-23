@@ -403,14 +403,13 @@ root.addEventListener('dblclick', (event) => {
 
 root.addEventListener('pointerdown', (event) => {
   if (event.target.closest('[data-rail-resize]')) { rail.startRailResize(event); return; }
-  const star = event.target.closest('[data-star]');
-  if (star && event.button === 0) { nebulaScreen.startStarDrag(event, star); return; }
   const source = event.target.closest('[data-draggable]');
   if (!source || event.button !== 0) return;
   const kind = source.dataset.draggable;
   if (kind === 'task') taskList.startTaskDrag(event, source);
   else if (kind === 'project') projectsScreen.startProjectDrag(event, source);
   else if (kind === 'idea') creationScreen.startIdeaDrag(event, source);
+  else if (kind === 'nebula') nebulaScreen.startNebulaDrag(event, source);
   else if (kind === 'book') readingScreen.startBookDrag(event, source);
 });
 

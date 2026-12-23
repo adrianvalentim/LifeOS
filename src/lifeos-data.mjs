@@ -243,6 +243,9 @@ export function migrateStore(input) {
   // Nebula is additive: a store without it simply has no ideas there yet, so
   // agents still running the previous code keep working on the same schema.
   if (store.nebula === undefined) store.nebula = { ideas: [] };
+  for (const idea of Array.isArray(store.nebula?.ideas) ? store.nebula.ideas : []) {
+    if (idea && idea.shelf === undefined) { idea.shelf = null; idea.order = 0; delete idea.gravity; delete idea.effort; }
+  }
   // Milestones gained stable IDs for editing. Derived from content and position
   // so repeated reads agree until the next supported write persists them.
   if (Array.isArray(store.milestones)) {
